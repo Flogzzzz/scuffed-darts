@@ -367,13 +367,23 @@ export class X01Engine {
     }
   }
 
-  private replay(actions: GameAction[]): void {
+  private replay(actions: GameAction[], correctedCurrentAction?: number): void {
     const previousState = this.state;
 
     this.state = this.createInitialState();
 
     try {
-      for (const action of actions) {
+      for (let index = 0; index < actions.length; index++) {
+        const action = actions[index];
+        if (
+          correctedCurrentAction !== undefined &&
+          index > correctedCurrentAction &&
+          action.type === "dart" &&
+          this.state.currentVisit.completed
+        ) {
+          actions = actions.slice(0, index);
+          break;
+        }
         this.applyAction(action);
       }
     } catch (error) {
@@ -428,7 +438,8 @@ export class X01Engine {
           dart: structuredClone(replacement),
         };
 
-        this.replay(actions);
+        const currentVisitStart = actions.length - this.state.currentVisit.darts.length;
+        this.replay(actions, !this.state.finished && i >= currentVisitStart ? i : undefined);
 
         return this.getState();
       }

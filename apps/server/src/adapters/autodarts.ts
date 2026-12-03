@@ -18,9 +18,11 @@ interface AutodartsState {
   throws: AutodartsThrow[];
 }
 
+const autodartsUrl = "http://127.0.0.1:3180";
+
 export async function getAutodartsState(): Promise<AutodartsState> {
   const response = await fetch(
-    "http://127.0.0.1:3180/api/state",
+    `${autodartsUrl}/api/state`,
     {
     signal: AbortSignal.timeout(2000),
     }
@@ -31,4 +33,12 @@ export async function getAutodartsState(): Promise<AutodartsState> {
   }
 
   return await response.json() as AutodartsState;
+}
+
+export async function resetAutodarts() {
+  const response = await fetch(`${autodartsUrl}/api/reset`, {
+    method: "POST",
+    signal: AbortSignal.timeout(2000),
+  });
+  if (!response.ok) throw new Error(`Autodarts reset: HTTP ${response.status}`);
 }

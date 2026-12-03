@@ -1,0 +1,8 @@
+[
+  { "id": "level-1", "name": "BotBungezzzz", "averageMin": 20, "averageMax": 30 },
+  { "id": "level-2", "name": "BotRini609", "averageMin": 30, "averageMax": 40 },
+  { "id": "level-3", "name": "BotFlogzzzz", "averageMin": 40, "averageMax": 50 },
+  { "id": "level-4", "name": "BotStephanBellmont", "averageMin": 50, "averageMax": 60 },
+  { "id": "level-5", "name": "BotNoppy", "averageMin": 60, "averageMax": 70 },
+  { "id": "level-6", "name": "BotLittler", "averageMin": 80, "averageMax": 90 }
+]

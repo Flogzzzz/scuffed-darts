@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmdirSync, unlinkSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import Fastify from "fastify";
 import { gameRoutes } from "../src/routes/game-routes";
@@ -47,12 +48,87 @@ test("local profiles retain completed match statistics across database reopen", 
     } finally {
       reopened.close();
     }
+    const legacy = new DatabaseSync(file);
+    try {
+      legacy.exec("UPDATE player_match_results SET statistics = json_remove(statistics, '$.hundredPlusVisits')");
+      const details = (await app.inject(`/api/players/${id}/statistics`)).json();
+      assert.equal(details.threeDartAverage, 120);
+      assert.equal(details.hundredPlusVisits, null);
+      assert.equal(details.hundredPlusMatches, 0);
+    } finally {
+      legacy.close();
+    }
   } finally {
     await app.close();
     store.close();
     unlinkSync(file);
     rmdirSync(directory);
   }
+});
+
+test("profile details combine completed matches and reset only the selected player's saved statistics", async (t) => {
+  const store = new PlayerStore(":memory:");
+  const app = Fastify();
+  t.after(async () => {
+    await app.close();
+    store.close();
+  });
+  await app.register(gameRoutes, { playerStore: store });
+  const alex = store.create("Alex");
+  const sam = store.create("Sam");
+  assert.ok(alex && sam);
+  const url = `/api/players/${alex.id}/statistics`;
+  const post = (url: string, payload?: object) => app.inject({ method: "POST", url, payload });
+  const read = async () => (await app.inject(url)).json();
+  const start = async (startScore: number) => {
+    const response = await post("/api/game/start", {
+      startScore, inMode: "single", outMode: "double", players: ["Alex", "Sam"],
+      legsToWinSet: 1, setsToWinMatch: 1, localPlayerIds: [alex.id, sam.id],
+    });
+    assert.equal(response.statusCode, 200);
+  };
+  const dart = async (segment: number, multiplier: number) => {
+    assert.equal((await post("/api/game/throw", { segment, multiplier })).statusCode, 200);
+  };
+
+  await start(141);
+  await dart(20, 3);
+  await dart(20, 3);
+  await dart(1, 1);
+  assert.equal((await post("/api/game/end-visit")).statusCode, 200);
+  await dart(1, 1);
+  assert.equal((await post("/api/game/end-visit")).statusCode, 200);
+  await dart(10, 2);
+  assert.equal((await post("/api/game/end-visit")).json().finished, true);
+  await start(40);
+  await dart(20, 2);
+  assert.equal((await read()).matches, 1);
+  assert.equal((await post("/api/game/end-visit")).json().finished, true);
+
+  const combined = await read();
+  assert.equal(combined.matches, 2);
+  assert.equal(combined.pointsScored, 181);
+  assert.equal(combined.dartsThrown, 5);
+  assert.equal(combined.threeDartAverage, 108.6);
+  assert.equal(combined.hundredPlusVisits, 1);
+  assert.equal(combined.hundredPlusMatches, 2);
+  assert.equal(combined.checkoutPercentage, 100);
+
+  assert.equal((await app.inject({ method: "DELETE", url: "/api/players/unknown/statistics" })).statusCode, 404);
+  const reset = await app.inject({ method: "DELETE", url });
+  assert.equal(reset.statusCode, 200);
+  assert.equal(reset.json().name, "Alex");
+  assert.equal(reset.json().matches, 0);
+  assert.equal((await post("/api/game/undo")).json().finished, false);
+  assert.equal((await post("/api/game/end-visit")).json().finished, true);
+  assert.equal((await read()).matches, 0);
+  assert.equal(store.details(sam.id)?.matches, 2);
+
+  await start(40);
+  await dart(20, 2);
+  assert.equal((await post("/api/game/end-visit")).json().finished, true);
+  assert.equal((await read()).matches, 1);
+  assert.equal((await read()).hundredPlusVisits, 0);
 });
 
 test("a failed write leaves the final visit open for a retry", async () => {
