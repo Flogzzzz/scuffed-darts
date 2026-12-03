@@ -2,6 +2,7 @@ node_modules/
 dist/
 *.tsbuildinfo
 *.local
+*.[mM][pP]3
 .env
 .env.*
 !.env.example
