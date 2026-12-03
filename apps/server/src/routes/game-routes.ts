@@ -2,7 +2,8 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { PlayerStore } from "../services/player-store";
 import type { BotDefinition } from "../services/bot-player";
-import { reconcileCorrectedVisit } from "../services/game-integration";
+import { checkoutRanges, type CheckoutRange } from "../services/random-checkout";
+import { hasManualDart, hasManualBoardDart, noteManualDart, noteManualBoardDart, reconcileCorrectedVisit } from "../services/game-integration";
 import type {
   X01Config,
   Dart,
@@ -10,6 +11,7 @@ import type {
 
 import {
   startGame,
+  stopGame,
   getGameState,
   throwDart,
   endVisit,
@@ -20,24 +22,43 @@ import {
   getBotPlayerIds,
   getMatchId,
   getTraining,
+  getRandomCheckout,
+  isCheckoutTraining,
   startTraining,
+  startRandomCheckout,
+  finishRandomCheckout,
   stopTraining,
   startAround,
   getAround,
+  startCricket,
+  stopCricket,
+  getCricket,
+  getBoardVisit,
+  endBoardVisit,
+  editAlternateDart,
+  getAlternateGame,
   isBotTurn,
 } from "../services/game-service";
 
 const profileName = z.object({ name: z.string().trim().min(1).max(60) });
 const profileIds = z.array(z.uuid().nullable()).min(1).max(4);
 const botIds = z.array(z.string().nullable()).min(1).max(4);
-const trainingConfig = z.object({
+const checkoutTrainingConfig = z.object({
   visits: z.number().int().min(1).max(5),
-  checkpointMode: z.enum(["none", "full", "light"]),
   replaceMatchId: z.uuid().optional(),
   playerId: z.uuid().optional(),
 });
+const trainingConfig = checkoutTrainingConfig.extend({
+  checkpointMode: z.enum(["none", "full", "light"]),
+});
+const randomConfig = checkoutTrainingConfig.extend({
+  ranges: z.array(z.custom<CheckoutRange>(
+    (range) => typeof range === "string" && Object.hasOwn(checkoutRanges, range)
+  )).min(1).max(Object.keys(checkoutRanges).length),
+});
 const aroundConfig = z.object({
   mode: z.enum(["single", "multi"]),
+  bull: z.boolean().default(false),
   replaceMatchId: z.uuid().optional(),
   playerId: z.uuid().optional(),
 });
@@ -51,7 +72,7 @@ const correction = z.union([
     matchId: z.uuid(),
     visitIndex: z.number().int().nonnegative(),
     dartIndex: z.number().int().nonnegative(),
-    expectedDart: correctionDart,
+    expectedDart: correctionDart.nullable(),
     dart: correctionDart,
   }),
 ]);
@@ -61,16 +82,34 @@ function dashboardState(state: NonNullable<ReturnType<typeof getGameState>>) {
     ...state,
     matchId: getMatchId(),
     training: getTraining(state),
+    randomCheckout: getRandomCheckout(state),
     checkouts: isBotTurn(state) ? [] : getCheckoutRecommendations(),
     botPlayerIds: getBotPlayerIds(),
+    manualDartInVisit: hasManualDart(state),
   };
+}
+
+function requiresMatchConfirmation(replaceMatchId?: string) {
+  if (getCricket()?.finished === false) return replaceMatchId !== getMatchId();
+  const current = getGameState();
+  return current && !current.finished && !isCheckoutTraining() && replaceMatchId !== getMatchId();
+}
+
+function alternateDashboard() {
+  const game = getAlternateGame();
+  const visit = getBoardVisit();
+  return game && visit && { ...game, manualDartInVisit: hasManualBoardDart(visit.visitIndex, visit.darts.length) };
 }
 
 export async function gameRoutes(
   app: FastifyInstance,
-  options: { playerStore?: PlayerStore; bots?: ReadonlyMap<string, BotDefinition> } = {}
+  options: { playerStore?: PlayerStore; bots?: ReadonlyMap<string, BotDefinition>; onGameStarted?: () => void } = {}
 ) {
   const store = options.playerStore;
+  function gameStarted<T>(state: T) {
+    options.onGameStarted?.();
+    return state;
+  }
   function profileFor(id?: string) {
     if (!id || !store) return undefined;
     const name = store.nameFor(id);
@@ -78,35 +117,66 @@ export async function gameRoutes(
   }
 
   app.get("/api/bots", async () => [...(options.bots?.values() ?? [])]);
+  app.post("/api/cricket/start", async (request, reply) => {
+    const name = z.string().trim().min(1).max(60);
+    const parsed = z.object({ names: z.tuple([name, name]), replaceMatchId: z.uuid().optional() }).safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Gib zwei gültige Spielernamen ein." });
+    if (getBoardVisit()?.finished === false && parsed.data.replaceMatchId !== getMatchId()) {
+      return reply.code(409).send({ error: "Es läuft bereits ein Spiel oder Training." });
+    }
+    return gameStarted(startCricket(parsed.data.names));
+  });
+
+  app.post("/api/cricket/stop", async (request, reply) => {
+    const parsed = z.object({ matchId: z.uuid() }).safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Die Match-ID fehlt oder ist ungültig." });
+    if (!stopCricket(parsed.data.matchId)) return reply.code(409).send({ error: "Dieses Cricket-Match ist nicht mehr aktiv." });
+    return reply.code(204).send();
+  });
   app.post("/api/training/121/start", async (request, reply) => {
     const parsed = trainingConfig.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: "Wähle 1 bis 5 Aufnahmen und einen gültigen Checkpoint-Modus." });
     }
     const { replaceMatchId, playerId, ...config } = parsed.data;
-    const current = getGameState();
-    if (current && !current.finished && !getTraining(current) && replaceMatchId !== getMatchId()) {
-      return reply.code(409).send({ error: "Ein X01-Match läuft bereits." });
+    if (requiresMatchConfirmation(replaceMatchId)) {
+      return reply.code(409).send({ error: "Ein Match läuft bereits." });
     }
     const profile = profileFor(playerId);
     if (playerId && !profile) return reply.code(404).send({ error: "Spielerprofil wurde nicht gefunden." });
-    return dashboardState(startTraining(config, profile));
+    return gameStarted(dashboardState(startTraining(config, profile)));
   });
   app.post("/api/training/121/stop", async () => {
     stopTraining("121");
     return null;
   });
 
+  app.post("/api/training/random-checkout/start", async (request, reply) => {
+    const parsed = randomConfig.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Wähle 1 bis 5 Aufnahmen und mindestens einen gültigen Schwierigkeitsbereich." });
+    }
+    const { replaceMatchId, playerId, ...config } = parsed.data;
+    if (requiresMatchConfirmation(replaceMatchId)) {
+      return reply.code(409).send({ error: "Ein Match läuft bereits." });
+    }
+    const profile = profileFor(playerId);
+    if (playerId && !profile) return reply.code(404).send({ error: "Spielerprofil wurde nicht gefunden." });
+    return gameStarted(dashboardState(startRandomCheckout(config, profile)));
+  });
+
+  app.post("/api/training/random-checkout/stop", async () => finishRandomCheckout());
+
   app.post("/api/training/around/start", async (request, reply) => {
     const parsed = aroundConfig.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: "Wähle Single oder Multi." });
-    const current = getGameState();
-    if (current && !current.finished && !getTraining(current) && parsed.data.replaceMatchId !== getMatchId()) {
-      return reply.code(409).send({ error: "Ein X01-Match läuft bereits." });
+    if (requiresMatchConfirmation(parsed.data.replaceMatchId)) {
+      return reply.code(409).send({ error: "Ein Match läuft bereits." });
     }
     const profile = profileFor(parsed.data.playerId);
     if (parsed.data.playerId && !profile) return reply.code(404).send({ error: "Spielerprofil wurde nicht gefunden." });
-    return startAround(parsed.data.mode, profile?.name ?? "Gast", profile);
+    const state = startAround(parsed.data.mode, profile?.name ?? "Gast", parsed.data.bull, profile);
+    return gameStarted({ ...state, matchId: getMatchId() });
   });
   app.post("/api/training/around/stop", async () => {
     stopTraining("around");
@@ -144,12 +214,15 @@ export async function gameRoutes(
     });
   }
 
-  app.post<{ Body: X01Config & { localPlayerIds?: unknown; botPlayerIds?: unknown } }>(
+  app.post<{ Body: X01Config & { localPlayerIds?: unknown; botPlayerIds?: unknown; replaceMatchId?: string } }>(
     "/api/game/start",
     async (request, reply) => {
       try {
-        const { localPlayerIds, botPlayerIds, ...config } = request.body;
-        if (localPlayerIds === undefined && botPlayerIds === undefined) return startGame(config);
+        const { localPlayerIds, botPlayerIds, replaceMatchId, ...config } = request.body;
+        if (getCricket()?.finished === false && replaceMatchId !== getMatchId()) {
+          return reply.code(409).send({ error: "Ein Cricket-Match läuft bereits." });
+        }
+        if (localPlayerIds === undefined && botPlayerIds === undefined) return gameStarted(startGame(config));
         const count = config.players?.length;
         if (!Array.isArray(config.players) || count < 1 || count > 4) {
           return reply.code(400).send({ error: "Wähle ein bis vier Spieler." });
@@ -181,7 +254,7 @@ export async function gameRoutes(
           return name;
         });
         const state = startGame({ ...config, players }, store && selected.length ? { store, ids } : undefined, bots);
-        return botPlayerIds === undefined ? state : { ...state, matchId: getMatchId(), botPlayerIds: getBotPlayerIds() };
+        return gameStarted(botPlayerIds === undefined ? state : { ...state, matchId: getMatchId(), botPlayerIds: getBotPlayerIds() });
       } catch (error) {
         return reply.code(400).send({
           error: (error as Error).message,
@@ -195,13 +268,22 @@ export async function gameRoutes(
     async (request) => {
       const state = getGameState();
       if (request.query.includeCheckouts === "true") {
-        const around = getAround();
-        if (around) return { around };
+        const alternate = alternateDashboard();
+        if (alternate) return alternate;
         if (state) return dashboardState(state);
       }
       return state;
     }
   );
+
+  app.post("/api/game/stop", async (request, reply) => {
+    const body = z.object({ matchId: z.uuid() }).safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "Die Match-ID fehlt oder ist ungültig." });
+    if (!stopGame(body.data.matchId)) {
+      return reply.code(409).send({ error: "Dieses X01-Match läuft nicht mehr." });
+    }
+    return reply.code(204).send();
+  });
 
   app.post<{ Body: Dart }>(
     "/api/game/throw",
@@ -219,10 +301,27 @@ export async function gameRoutes(
     }
   );
 
-  app.post("/api/game/end-visit", async (request, reply) => {
+  app.post<{ Body?: { matchId: string; visitIndex: number } }>("/api/game/end-visit", async (request, reply) => {
     try {
+        if (getAlternateGame()) {
+          const visit = getBoardVisit();
+          if (!visit || !request.body || request.body.matchId !== getMatchId() ||
+            request.body.visitIndex !== visit.visitIndex || visit.finished || !visit.completed ||
+            !hasManualBoardDart(visit.visitIndex, visit.darts.length)) {
+            return reply.code(409).send({ error: "Die Aufnahme ist nicht mehr aktuell." });
+          }
+          endBoardVisit();
+          return alternateDashboard();
+        }
         const state = getGameState();
         if (state && isBotTurn(state)) return reply.code(409).send({ error: "Ein Bot ist am Zug." });
+      if (request.body) {
+        if (!state || state.finished || !state.currentVisit.completed || !hasManualDart(state) ||
+          request.body.matchId !== getMatchId() || request.body.visitIndex !== state.history.length) {
+          return reply.code(409).send({ error: "Die Aufnahme ist nicht mehr aktuell." });
+        }
+        return dashboardState(endVisit());
+      }
       endVisit();
       return getGameState();
     } catch (error) {
@@ -248,6 +347,13 @@ export async function gameRoutes(
     async (request, reply) => {
       try {
         const body = correction.parse(request.body);
+        if (getAlternateGame()) {
+          if ("index" in body || !editAlternateDart(body)) {
+            return reply.code(409).send({ error: "Die Aufnahme hat sich geändert. Wähle den Dart erneut aus." });
+          }
+          if (body.expectedDart === null) noteManualBoardDart(body.visitIndex);
+          return alternateDashboard();
+        }
         const before = getGameState();
         if (!before) return reply.code(400).send({ error: "Kein aktives Match vorhanden." });
         if ("index" in body) {
@@ -259,6 +365,18 @@ export async function gameRoutes(
         const visit = before.history[body.visitIndex] ??
           (!before.finished && body.visitIndex === before.history.length ? before.currentVisit : undefined);
         const previous = visit?.darts[body.dartIndex];
+        if (body.expectedDart === null) {
+          if (
+            body.matchId !== getMatchId() || before.finished || isBotTurn(before) ||
+            body.visitIndex !== before.history.length || before.currentVisit.completed ||
+            body.dartIndex !== before.currentVisit.darts.length
+          ) {
+            return reply.code(409).send({ error: "Das Dart-Feld ist nicht mehr frei. Wähle den Treffer erneut aus." });
+          }
+          const state = throwDart(body.dart);
+          noteManualDart(state);
+          return dashboardState(state);
+        }
         if (
           body.matchId !== getMatchId() || !visit || !previous ||
           previous.segment !== body.expectedDart.segment || previous.multiplier !== body.expectedDart.multiplier

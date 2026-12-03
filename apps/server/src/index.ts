@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { boardResetStatus, processBoardUpdate } from "./services/game-integration";
+import { boardControlStatus, processBoardUpdate, requestBoardControl } from "./services/game-integration";
 import Fastify from "fastify";
 import websocket from "@fastify/websocket";
 
@@ -10,6 +10,7 @@ import {
 } from "./adapters/autodarts-poller";
 
 import { autodartsRoutes } from "./routes/autodarts-routes";
+import { callerRoutes } from "./routes/caller-routes";
 import { gameRoutes } from "./routes/game-routes";
 import { PlayerStore } from "./services/player-store";
 import { loadBotDefinitions } from "./services/bot-player";
@@ -22,11 +23,20 @@ mkdirSync(dataDirectory, { recursive: true });
 const playerStore = new PlayerStore(fileURLToPath(new URL("scuffed-darts.sqlite", dataDirectory)));
 app.addHook("onClose", async () => playerStore.close());
 
-let latestUpdate: (BoardUpdate & { reset: ReturnType<typeof boardResetStatus> }) | null = null;
+let latestUpdate: (BoardUpdate & { control: ReturnType<typeof boardControlStatus> }) | null = null;
 
 app.register(websocket);
-app.register(gameRoutes, { playerStore, bots });
+app.register(gameRoutes, {
+  playerStore,
+  bots,
+  onGameStarted: () => {
+    void requestBoardControl("prepare").catch((error) => {
+      app.log.warn({ err: error }, "Autodarts konnte beim Spielstart nicht vorbereitet werden");
+    });
+  },
+});
 app.register(autodartsRoutes);
+app.register(callerRoutes);
 
 app.get("/api/health", async () => {
   return {
@@ -65,7 +75,7 @@ const start = async () => {
       } catch (error) {
         app.log.error(error, "Game integration error");
       }
-      latestUpdate = { ...update, reset: boardResetStatus() };
+      latestUpdate = { ...update, control: boardControlStatus() };
 
       for (const client of app.websocketServer.clients) {
         if (client.readyState === 1) {

@@ -3,9 +3,22 @@
 ## Stand vom 2. Dezember 2026
 
 - Der Windows-Starter `Start-Scuffed-Darts.cmd` öffnet die Entwicklungsserver in separaten Konsolen und startet den Browser. `Stop-Scuffed-Darts.cmd` erkennt die Prozesse des Projekts auch bei fehlenden PID-Dateien.
+- Das PowerShell-Installskript richtet Node.js, pnpm und den Workspace in einem wählbaren Windows-Projektordner ein. Die Start- und Stoppskripte verwenden die lokale Toolchain.
 
 - Das lokale pnpm-Monorepo enthält React/Vite, Fastify/tsx und die eigenständige X01-Engine. Ein gemeinsames Package unter `packages/shared` ist noch nicht vorhanden. Der Matchzustand lebt im RAM.
-- Das Trainingsmenü öffnet 121 und Around the Cock. 121 unterstützt ein bis fünf Aufnahmen pro Ziel sowie Full- und Light-Checkpoints. Around the Cock zählt die Pfeile bis zum Ziel in Single und Multi.
+- Das Hauptmenü zeigt 3-Dart-Average, First-9-Average und Checkout-Quote lokaler Spielerprofile. Die Namen öffnen die X01-Detailansicht. Der Schriftzug Scuffed Darts führt von jeder Ansicht zurück ins Hauptmenü. Über die Einstellungen lässt sich das Farbschema für die gesamte Oberfläche wechseln.
+- X01 belegt die volle Breite unter dem Statistikbanner. In der mittleren Reihe steht Training links. Spieler hinzufügen und Statistiken bilden die untere Reihe.
+- Das Theme **Scuffed** ergänzt das Hauptmenü mit Dartclub-Fotografien. Der Text der X01-Kachel ist zentriert.
+- Der X01-Caller unterstützt eigene Browser-Aufnahmen für Scores, Spielansagen, Leg-Nummern und Namen. Die Clips können auch aus lokalen Audiodateien geladen werden. Für fehlende Ansagen stehen die lokale englische Browser- oder Windows-Stimme und eine Testansage zur Verfügung.
+- Caller-Profile speichern ihre Clips getrennt in IndexedDB. Bestehende Clips gehören zum Profil **Standard**. Die Einstellungen zeigen gespeicherte Aufnahmen nach Kategorie und bieten eine Mikrofonwahl mit Live-Pegel.
+- Caller-Mikrofonaufnahmen starten nach dem Stopp eine Vorschau. Erst die Bestätigung speichert den Clip. Bei Scores kann man dabei direkt zum nächsten Wert springen.
+- Der X01-Caller kündigt zu Beginn eines Zugs mit möglichem Checkout den Spielernamen und die Restpunktzahl an.
+- Cricket ist als lokales Duell für zwei Spieler im Hauptmenü verfügbar. Die Spielregeln liegen in der Game Engine, Treffer und Aufnahmewechsel nutzen die bestehende Autodarts-Integration.
+- Im Cricket-Setup lassen sich lokale Spielerprofile oder Gäste wählen. Die Cricket-Kachel hat im Scuffed-Theme ein eigenes Bild.
+- Alle Spiel- und Trainingsmodi verwenden den gemeinsamen Darteditor und den Caller. Cricket und Around the Cock berechnen bei einer Korrektur den laufenden Zug neu. Der Caller verwendet dasselbe Profil für Spiel-, Ziel- und Ergebnisansagen.
+- Auswahlfelder verwenden in allen Themes grössere Klickflächen und klar erkennbare Fokus- und Auswahlzustände. Browser mit Unterstützung für anpassbare Dropdowns zeigen auch die Optionsliste im gewählten Farbschema.
+- Das Trainingsmenü öffnet 121 und Around the Cock. 121 unterstützt ein bis fünf Aufnahmen pro Ziel sowie Full- und Light-Checkpoints. Around the Cock zählt die Pfeile in Single und Multi und unterstützt Bull als optionales Schlussziel.
+- RandomAh Checkout zieht mögliche Drei-Dart-Checkouts aus kombinierbaren Punktebereichen und erlaubt ein bis fünf Aufnahmen pro Ziel. Geschaffte und verfehlte Finishes werden bis zum manuellen Trainingsende gezählt und im Endstand angezeigt.
 - X01- und Trainingsstatistiken haben getrennte Ansichten. Lokale Profile speichern bestätigte 121-Aufnahmen und abgeschlossene Around-the-Cock-Durchgänge getrennt nach Spielvariante.
 - Im X01-Setup stehen sechs lokale Bots zur Wahl. Namen und Average-Bereiche sind in `data/bots.json` konfigurierbar. Die Bots nutzen dieselbe X01-Engine. Der Server trennt ihre Würfe von den Autodarts-Treffern.
 - Lokale Profile lassen sich über die Kachel **Spieler** erstellen und im X01-Setup Spielerplätzen zuweisen. SQLite speichert Resultate abgeschlossener Matches pro Profil. Die Statistikansicht zeigt daraus Matches, Siege, Averages und Checkout-Quote. Ein Undo des Matchabschlusses entfernt das gespeicherte Resultat bis zum erneuten Abschluss.
@@ -13,9 +26,11 @@
 - Das Browser-Dashboard zeigt Verbindungsstatus, grosse Restpunktestände, den grün hervorgehobenen aktiven Spieler, die laufende Aufnahme sowie Legs, Sets und Statistiken. Das Setup und der Start eines weiteren Spiels sind vorhanden. Ein eigener Abbruch mit sauberer Rücksetzung der Board-Synchronisierung steht aus.
 - Das Dashboard zeigt Checkout-Empfehlungen direkt in freien Dart-Feldern. Nach einem Match zeigt die Matchübersicht den Sieger und die Spielstatistiken pro Spieler. Eigene Startpunkte, Undo und manuelle Trefferkorrektur bleiben über die API bedienbar.
 - Erkannte Darts lassen sich in der laufenden und in der jüngsten abgeschlossenen Spieleraufnahme über eine anklickbare Dartscheibe korrigieren. Die Auswahl wird vor dem Speichern bestätigt. Ein korrigierter früher Bust kann die laufende Aufnahme wieder öffnen, sodass noch anstehende Board-Treffer übernommen werden.
+- Der nächste freie Dart kann in X01 und beiden Checkout-Trainings über dieselbe Dartscheibe nachgetragen werden. Vollständige, manuell ergänzte Aufnahmen lassen sich auch bei fehlender Dartentnahme-Erkennung abschliessen.
 - Ein Matchwechsel setzt die Board-Zuordnung zurück. Nach dem Start eines Matchs oder einer unterbrochenen Board-Verbindung wartet die Integration auf einen bestätigten leeren Board-Zustand. Fünf Server-Integrationstests prüfen Matchwechsel, gleiche Treffer, Wiederverbindung, frühen Bust oder Checkout sowie die Checkout-Daten für das Dashboard.
 - Ein leeres, wurfbereites Board wird auch nach `takeoutFinished` erkannt. Dieser Zustand wurde im lokalen Board Manager beobachtet und im Bot-Wechseltest abgesichert.
-- Ein Autodarts-Reset lässt sich direkt aus der laufenden Aufnahme auslösen. Bereits gewertete Würfe einer offenen Aufnahme bleiben erhalten. Die Board-Anzeige verfolgt den Reset und den anschliessenden Board-Status.
+- Autodarts-Start und -Reset lassen sich direkt aus der laufenden Aufnahme auslösen. Bereits gewertete Würfe einer offenen Aufnahme bleiben erhalten. Die Board-Anzeige zeigt den Zustand der Erkennung und wartet nach dem Start auf ein leeres Board.
+- Jeder neue Spiel- oder Trainingsstart bereitet das Board automatisch mit Start und Reset vor. Autodarts-Stopp pausiert die Erkennung bei laufendem Spiel.
 - Die Testsuite der Engine umfasst 18 Unit-Tests. Sie prüft unter anderem Spielerwechsel, Bust, In-/Out-Regeln, Bull als Double Out, Undo, Trefferkorrektur, Statistiken, Legs und Sets sowie Checkout-Wege. Die Tests und die projektseitigen TypeScript-Prüfungen von Engine und Web waren bei der Übergabe erfolgreich.
 - Die ergänzende TypeScript-Prüfung des Servers war mit den im README dokumentierten Compiler-Optionen erfolgreich. Der lokale Start mit vorhandenen Abhängigkeiten wurde geprüft. Frontend, Health-Endpunkt über den Vite-Proxy und Autodarts-Zustandsabfrage antworteten erfolgreich. Der Board Manager meldete `stopped`.
 - Laut Projektübergabe wurden der lokale Betrieb, die Treffererkennung samt Punkteabzug und der Spielerwechsel nach Dartentnahme am Board erprobt. Bei diesem Auftrag fanden keine physischen Tests statt. Offen sind alle Setup-Kombinationen sowie Bull, Miss, Bouncer und manuelle Korrekturen im Zusammenspiel mit dem Board.
@@ -29,7 +44,7 @@
 ## Kurzfristig
 
 1. Matchwechsel mit belegtem Board, Dartentnahme und Wiederverbindung am physischen Board prüfen.
-2. Eigene Startpunkte im Setup anbieten, die Board-Synchronisierung für Undo ergänzen und einen sauberen Spielabbruch mit Neustart ermöglichen.
+2. Eigene Startpunkte im Setup anbieten und die Board-Synchronisierung für Undo ergänzen.
 3. Bust, Checkout, Bull, Miss und Bouncer samt Korrekturen am realen Board prüfen. REST-Anfragen und Board-Daten anhand der abgesicherten Datenformate validieren.
 4. WebSocket-Reconnect und Live-Übertragung des Matchzustands ergänzen. Unveränderte Nachrichten für Browser-Clients reduzieren und die fortlaufende Zustellung von Polling-Updates an die Game Integration erhalten.
 

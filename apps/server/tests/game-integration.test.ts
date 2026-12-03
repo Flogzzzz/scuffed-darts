@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import Fastify from "fastify";
-import { dartScore, isValidDart, type X01Config } from "@scuffed-darts/game-engine";
+import { dartScore, getCheckouts, isValidDart, type X01Config } from "@scuffed-darts/game-engine";
 import type { BoardThrow, BoardUpdate } from "../src/adapters/autodarts-poller";
 import { gameRoutes } from "../src/routes/game-routes";
 import { autodartsRoutes } from "../src/routes/autodarts-routes";
-import { boardResetStatus, processBoardUpdate } from "../src/services/game-integration";
+import { boardControlStatus, processBoardUpdate, requestBoardControl } from "../src/services/game-integration";
 import { getGameState, playBotStep, startGame } from "../src/services/game-service";
 import { chooseBotDart, type BotDefinition } from "../src/services/bot-player";
 import { PlayerStore } from "../src/services/player-store";
+import { checkoutTargets } from "../src/services/random-checkout";
 
 function config(startScore = 501): X01Config {
   return {
@@ -39,6 +40,67 @@ function boardThrows(...throws: BoardThrow[]) {
   });
 }
 
+test("Cricket shares the board, counts repeated hits and changes players on takeout", async (t) => {
+  const app = Fastify();
+  t.after(() => app.close());
+  await app.register(gameRoutes);
+  startGame(config());
+  const current = (await app.inject("/api/game/state?includeCheckouts=true")).json();
+  const post = (url: string, payload: object) => app.inject({ method: "POST", url, payload });
+  assert.equal((await post("/api/cricket/start", { names: ["Alex", "Sam"] })).statusCode, 409);
+  const started = await post("/api/cricket/start", { names: ["Alex", "Sam"], replaceMatchId: current.matchId });
+  assert.equal(started.statusCode, 200);
+  const { matchId } = started.json();
+  boardThrows(triple);
+  processBoardUpdate(empty);
+  boardThrows(triple, triple, single);
+  boardThrows(triple, triple, single);
+  processBoardUpdate({ ...empty, connected: false });
+  const state = async () => (await app.inject("/api/game/state?includeCheckouts=true")).json()?.cricket;
+  const before = await state();
+  assert.equal(before.activePlayerIndex, 0);
+  assert.equal(before.players[0].points, 80);
+  assert.equal(before.darts.length, 3);
+  processBoardUpdate(takeoutFinished);
+  processBoardUpdate(takeoutFinished);
+  assert.equal((await state()).activePlayerIndex, 1);
+  assert.equal((await post("/api/game/start", config())).statusCode, 409);
+  assert.equal((await post("/api/cricket/stop", { matchId })).statusCode, 204);
+  assert.equal(await state(), undefined);
+});
+
+test("Cricket and Around the Cock share dart correction and manual visit completion", async (t) => {
+  const app = Fastify();
+  t.after(() => app.close());
+  await app.register(gameRoutes);
+  const post = (url: string, payload: object) => app.inject({ method: "POST", url, payload });
+  const correction = (matchId: string, dartIndex: number, expectedDart: object | null, segment: number, multiplier: number) =>
+    post("/api/game/correct", { matchId, visitIndex: 0, dartIndex, expectedDart, dart: { segment, multiplier } });
+  const started = await post("/api/cricket/start", { names: ["Alex", "Sam"] });
+  const { matchId } = started.json();
+  const initial = await correction(matchId, 0, null, 20, 3);
+  assert.equal(initial.statusCode, 200);
+  assert.equal(initial.json().cricket.players[0].marks[20], 3);
+  const changed = await correction(matchId, 0, { segment: 20, multiplier: 3 }, 19, 2);
+  assert.equal(changed.json().cricket.players[0].marks[20], 0);
+  assert.equal(changed.json().cricket.players[0].marks[19], 2);
+  assert.equal((await correction(matchId, 0, { segment: 20, multiplier: 3 }, 20, 1)).statusCode, 409);
+  await correction(matchId, 1, null, 20, 1);
+  await correction(matchId, 2, null, 20, 1);
+  const completed = await post("/api/game/end-visit", { matchId, visitIndex: 0 });
+  assert.equal(completed.json().cricket.activePlayerIndex, 1);
+  assert.equal((await post("/api/cricket/stop", { matchId })).statusCode, 204);
+
+  const around = await post("/api/training/around/start", { mode: "multi" });
+  const aroundId = around.json().matchId;
+  assert.equal((await correction(aroundId, 0, null, 1, 3)).json().around.target, 4);
+  assert.equal((await correction(aroundId, 1, null, 4, 1)).json().around.target, 5);
+  const replayed = await correction(aroundId, 0, { segment: 1, multiplier: 3 }, 1, 1);
+  assert.equal(replayed.json().around.target, 2);
+  assert.equal(replayed.json().around.dartsThrown, 2);
+  await post("/api/training/around/stop", {});
+});
+
 test("a replacement match waits for a reset and counts identical darts by position", () => {
   startGame(config());
   processBoardUpdate(empty);
@@ -54,6 +116,30 @@ test("a replacement match waits for a reset and counts identical darts by positi
   boardThrows(single, single);
   assert.equal(getGameState()?.players[0].remaining, 461);
   assert.equal(getGameState()?.currentVisit.darts.length, 2);
+});
+
+test("stopping X01 requires the current match and clears its bot and board state", async (t) => {
+  const app = Fastify();
+  t.after(() => app.close());
+  const bot = { id: "test-bot", name: "Testbot", averageMin: 20, averageMax: 30 };
+  await app.register(gameRoutes, { bots: new Map([[bot.id, bot]]) });
+  const post = (url: string, payload: object) => app.inject({ method: "POST", url, payload });
+  const started = await post("/api/game/start", { ...config(), botPlayerIds: [bot.id, null] });
+  assert.equal(started.statusCode, 200);
+  const { matchId } = started.json();
+  assert.equal((await post("/api/game/stop", {})).statusCode, 400);
+  assert.equal((await post("/api/game/stop", { matchId })).statusCode, 204);
+  playBotStep();
+  assert.equal(getGameState(), null);
+
+  const replacement = await post("/api/game/start", { ...config(), botPlayerIds: [null, null] });
+  assert.equal(replacement.statusCode, 200);
+  assert.equal((await post("/api/game/stop", { matchId })).statusCode, 409);
+  boardThrows(single);
+  assert.equal(getGameState()?.players[0].remaining, 501);
+  processBoardUpdate(empty);
+  boardThrows(single);
+  assert.equal(getGameState()?.players[0].remaining, 481);
 });
 
 test("disconnect preserves the visit until a confirmed reset", () => {
@@ -144,11 +230,11 @@ test("the Autodarts reset waits for an empty board and preserves a partial visit
   processBoardUpdate(empty);
   boardThrows(single);
   assert.equal((await reset()).statusCode, 204);
-  assert.equal(boardResetStatus(), "waiting");
+  assert.equal(boardControlStatus(), "waiting");
   boardThrows(single, triple);
   assert.equal(getGameState()?.players[0].remaining, 481);
   processBoardUpdate(empty);
-  assert.equal(boardResetStatus(), null);
+  assert.equal(boardControlStatus(), null);
   assert.equal(getGameState()?.history.length, 0);
 
   boardThrows(triple, single);
@@ -175,6 +261,93 @@ test("a malformed board hit is recorded as a miss without blocking the next dart
     { segment: 0, multiplier: 0 }, { segment: 20, multiplier: 2 },
   ]);
   assert.equal(getGameState()?.currentVisit.checkout, true);
+});
+
+test("Autodarts Start wakes stopped detection and resumes a partial visit once the board is ready", async (t) => {
+  const app = Fastify();
+  t.after(() => app.close());
+  await app.register(autodartsRoutes);
+  let running = false;
+  let startCalls = 0;
+  const upstream: typeof fetch = async (url, options) => {
+    if (url === "http://127.0.0.1:3180/api/state") return Response.json({ running });
+    assert.equal(url, "http://127.0.0.1:3180/api/start");
+    assert.equal(options?.method, "PUT");
+    startCalls++;
+    running = true;
+    return new Response(null, { status: 204 });
+  };
+  t.mock.method(globalThis, "fetch", upstream);
+  const start = () => app.inject({ method: "POST", url: "/api/autodarts/start" });
+
+  startGame(config());
+  processBoardUpdate(empty);
+  boardThrows(single);
+  processBoardUpdate({ ...empty, connected: false, status: "stopped" });
+  assert.equal((await start()).statusCode, 204);
+  assert.equal(boardControlStatus(), "waiting");
+  boardThrows(single, triple);
+  assert.equal(getGameState()?.players[0].remaining, 481);
+  processBoardUpdate({ ...empty, event: "started" });
+  assert.equal(boardControlStatus(), null);
+  assert.equal(getGameState()?.history.length, 0);
+  boardThrows(triple);
+  assert.equal(getGameState()?.players[0].remaining, 421);
+
+  const alreadyRunning = await start();
+  assert.equal(alreadyRunning.statusCode, 200);
+  assert.deepEqual(alreadyRunning.json(), { alreadyRunning: true });
+  assert.equal(startCalls, 1);
+  boardThrows(triple, single);
+  assert.equal(getGameState()?.currentVisit.darts.length, 3);
+  assert.equal(getGameState()?.players[0].remaining, 401);
+});
+
+test("a new game starts and resets detection, and stop preserves the active visit", async (t) => {
+  const app = Fastify();
+  t.after(() => app.close());
+  let preparation: Promise<boolean> | undefined;
+  await app.register(gameRoutes, { onGameStarted: () => { preparation = requestBoardControl("prepare"); } });
+  await app.register(autodartsRoutes);
+  let running = false;
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, options?: RequestInit) => {
+    const action = new URL(url).pathname;
+    calls.push(`${options?.method ?? "GET"} ${action}`);
+    if (action === "/api/state") return Response.json({ running });
+    if (action === "/api/start") running = true;
+    if (action === "/api/stop") running = false;
+    return new Response(null, { status: 204 });
+  });
+  const post = (url: string, payload?: object) => app.inject({ method: "POST", url, payload });
+  assert.equal((await post("/api/game/start", config())).statusCode, 200);
+  await preparation;
+  assert.deepEqual(calls, ["GET /api/state", "PUT /api/start", "GET /api/state", "POST /api/reset"]);
+  assert.equal(boardControlStatus(), "waiting");
+  boardThrows(triple);
+  assert.equal(getGameState()?.currentVisit.darts.length, 0);
+  processBoardUpdate(empty);
+  boardThrows(single);
+
+  assert.equal((await post("/api/autodarts/stop")).statusCode, 204);
+  assert.equal(calls.at(-1), "PUT /api/stop");
+  assert.equal(boardControlStatus(), "stopped");
+  processBoardUpdate(takeoutFinished);
+  boardThrows(single, triple);
+  assert.equal(getGameState()?.players[0].remaining, 481);
+  assert.equal(getGameState()?.history.length, 0);
+
+  assert.equal((await post("/api/autodarts/start")).statusCode, 204);
+  processBoardUpdate({ ...empty, event: "started" });
+  assert.equal(boardControlStatus(), null);
+  boardThrows(single);
+  assert.equal(getGameState()?.players[0].remaining, 461);
+
+  calls.length = 0;
+  assert.equal((await post("/api/game/start", config(301))).statusCode, 200);
+  await preparation;
+  assert.deepEqual(calls, ["GET /api/state", "POST /api/reset"]);
+  processBoardUpdate(empty);
 });
 
 test("correcting a board dart can cause and reopen a bust without losing physical throws", async (t) => {
@@ -219,6 +392,44 @@ test("correcting a board dart can cause and reopen a bust without losing physica
   assert.equal((await correct(1, 3)).statusCode, 400);
   startGame(config());
   assert.equal((await correct(1, 3)).statusCode, 409);
+});
+
+test("a missing first dart can be entered while the board is unsynchronised", async (t) => {
+  const app = Fastify();
+  t.after(() => app.close());
+  await app.register(gameRoutes);
+  const post = (url: string, payload: object) => app.inject({ method: "POST", url, payload });
+  const start = await post("/api/game/start", { ...config(), botPlayerIds: [null, null] });
+  const { matchId } = start.json();
+  const correct = (dartIndex: number, segment: number, multiplier: number) => post("/api/game/correct", {
+    matchId, visitIndex: 0, dartIndex, expectedDart: null, dart: { segment, multiplier },
+  });
+  // The board has seen a dart but its array was not yet synchronised to this match.
+  boardThrows(single);
+  assert.equal(getGameState()?.currentVisit.darts.length, 0);
+  assert.equal((await correct(1, 20, 1)).statusCode, 409);
+  const entered = await correct(0, 20, 1);
+  assert.equal(entered.statusCode, 200);
+  assert.equal(entered.json().manualDartInVisit, true);
+  assert.equal((await correct(0, 20, 1)).statusCode, 409);
+  boardThrows(single, triple);
+  assert.equal(getGameState()?.players[0].remaining, 421);
+  assert.equal(getGameState()?.currentVisit.darts.length, 2);
+  processBoardUpdate(takeoutFinished);
+  assert.equal(getGameState()?.history.length, 1);
+
+  const next = await post("/api/game/start", { ...config(40), botPlayerIds: [null, null] });
+  const nextId = next.json().matchId;
+  processBoardUpdate({ ...empty, connected: false });
+  const checkout = await post("/api/game/correct", {
+    matchId: nextId, visitIndex: 0, dartIndex: 0, expectedDart: null, dart: { segment: 20, multiplier: 2 },
+  });
+  assert.equal(checkout.json().currentVisit.checkout, true);
+  const ended = await post("/api/game/end-visit", { matchId: nextId, visitIndex: 0 });
+  assert.equal(ended.statusCode, 200);
+  assert.equal(ended.json().history.length, 1);
+  assert.equal(ended.json().manualDartInVisit, false);
+  assert.equal((await post("/api/game/end-visit", { matchId: nextId, visitIndex: 0 })).statusCode, 409);
 });
 
 const bots = new Map<string, BotDefinition>(
@@ -427,6 +638,24 @@ test("Around the Cock counts every dart and stores Single and Multi results outs
     [variant, sessions, fewestDarts]
   )), [["around-multi", 1, 7], ["around-single", 1, 21]]);
   assert.equal(store.details(profile.id)?.matches, 0);
+
+  const withBull = await post("/api/training/around/start", { mode: "multi", playerId: profile.id, bull: true });
+  assert.equal(withBull.statusCode, 200);
+  assert.equal(withBull.json().bull, true);
+  processBoardUpdate(empty);
+  for (const segments of [[1, 4, 7], [10, 13, 16]]) {
+    boardThrows(...segments.map((segment) => scoringDart(segment, 3)));
+    processBoardUpdate(takeoutFinished);
+  }
+  boardThrows(scoringDart(19, 3), scoringDart(20, 1));
+  assert.equal((await read()).target, "bull");
+  assert.equal((await read()).finished, false);
+  boardThrows(scoringDart(19, 3), scoringDart(20, 1), scoringDart(25, 1));
+  assert.equal((await read()).target, null);
+  processBoardUpdate(takeoutFinished);
+  assert.equal((await read()).finished, true);
+  assert.equal((await read()).dartsThrown, 9);
+  assert.equal(store.trainingDetails(profile.id)?.results.find((row) => row.variant === "around-multi-bull")?.fewestDarts, 9);
   await post("/api/training/around/stop");
 });
 
@@ -456,4 +685,74 @@ test("121 saves confirmed visits to the selected player in one training session"
   }]);
   assert.equal(store.details(profile.id)?.matches, 0);
   await app.inject({ method: "POST", url: "/api/training/121/stop" });
+});
+
+test("random checkout ranges combine without duplicates or impossible finishes", () => {
+  const selected = checkoutTargets(["easy", "medium"]);
+  assert.equal(selected[0], 2);
+  assert.equal(selected.at(-1), 100);
+  assert.equal(selected.filter((score) => score === 60).length, 1);
+  const all = checkoutTargets(["allFinishes"]);
+  assert.equal(all.at(-1), 170);
+  assert.ok(all.every((score) => getCheckouts(score, 3, "double", 1).length > 0));
+  for (const bogey of [159, 162, 163, 165, 166, 168, 169]) {
+    assert.equal(all.includes(bogey), false);
+  }
+});
+
+test("random checkout draws a fresh target after success or the last allowed visit", async (t) => {
+  const store = new PlayerStore(":memory:");
+  const app = Fastify();
+  t.after(async () => {
+    await app.close();
+    store.close();
+  });
+  await app.register(gameRoutes, { playerStore: store });
+  const profile = store.create("Alex");
+  assert.ok(profile);
+  t.mock.method(Math, "random", () => 0);
+  const post = (url: string, payload?: object) => app.inject({ method: "POST", url, payload });
+  const start = (ranges: string[]) => post("/api/training/random-checkout/start", {
+    ranges, visits: 2, playerId: profile.id,
+  });
+  const read = async () => (await app.inject("/api/game/state?includeCheckouts=true")).json().randomCheckout;
+  assert.equal((await start([])).statusCode, 400);
+  assert.equal((await start(["missing"])).statusCode, 400);
+  assert.equal((await start(["easy", "medium"])).statusCode, 200);
+  assert.equal((await read()).target, 2);
+  const miss = { segment: "MISS", segmentNumber: 0, multiplier: 0, score: 0 };
+  const d1 = { segment: "D1", segmentNumber: 1, multiplier: 2, score: 2 };
+  processBoardUpdate(empty);
+  boardThrows(miss, miss, miss);
+  processBoardUpdate(takeoutFinished);
+  assert.equal((await read()).visitsLeft, 1);
+  boardThrows(d1);
+  processBoardUpdate(takeoutFinished);
+  assert.equal((await read()).target, 3);
+  assert.equal((await read()).cleared, 1);
+  assert.equal((await read()).visitsLeft, 2);
+  boardThrows(d1);
+  processBoardUpdate(takeoutFinished);
+  assert.equal((await read()).target, 3);
+  boardThrows(d1);
+  processBoardUpdate(takeoutFinished);
+  assert.equal((await read()).target, 2);
+  assert.equal((await read()).failed, 1);
+  assert.equal((await read()).visitsLeft, 2);
+  const details = store.trainingDetails(profile.id);
+  assert.equal(details?.results[0].variant, "random-checkout");
+  assert.equal(details?.results[0].totalDarts, 6);
+  assert.equal(details?.results[0].bestCheckout, 2);
+  boardThrows(miss);
+  const stopped = await post("/api/training/random-checkout/stop");
+  assert.equal(stopped.statusCode, 200);
+  assert.deepEqual(stopped.json(), { cleared: 1, failed: 1 });
+  assert.equal(getGameState(), null);
+
+  assert.equal((await start(["easy"])).statusCode, 200);
+  processBoardUpdate(empty);
+  boardThrows(d1);
+  const stoppedOnCheckout = await post("/api/training/random-checkout/stop");
+  assert.deepEqual(stoppedOnCheckout.json(), { cleared: 1, failed: 0 });
+  assert.equal(getGameState(), null);
 });

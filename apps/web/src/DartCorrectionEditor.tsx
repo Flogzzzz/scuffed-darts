@@ -65,7 +65,7 @@ function drawBoard(canvas: HTMLCanvasElement, selection: DartHit | null) {
 
 interface Props {
   dartIndex: number;
-  expected: DartHit;
+  expected: DartHit | null;
   canSave: boolean;
   saving: boolean;
   error: string;
@@ -90,14 +90,16 @@ export function DartCorrectionEditor({ dartIndex, expected, canSave, saving, err
 
   return (
     <section className="panel dart-correction" aria-labelledby="dart-correction-title">
-      <h3 id="dart-correction-title" ref={heading} tabIndex={-1}>Dart {dartIndex + 1} korrigieren</h3>
+      <h3 id="dart-correction-title" ref={heading} tabIndex={-1}>Dart {dartIndex + 1} {expected ? "korrigieren" : "nachtragen"}</h3>
       <dl className="correction-values">
-        <div><dt>Erkannt</dt><dd>{dartName(expected)}</dd></div>
+        <div><dt>Erkannt</dt><dd>{expected ? dartName(expected) : "Kein Treffer"}</dd></div>
         <div><dt>Ausgewählt</dt><dd aria-live="polite">{selection ? dartName(selection) : "–"}</dd></div>
       </dl>
       {confirming && selection ? (
         <div className="correction-confirm">
-          <p><strong>{dartName(expected)}</strong> durch <strong>{dartName(selection)}</strong> ersetzen?</p>
+          <p>{expected
+            ? <><strong>{dartName(expected)}</strong> durch <strong>{dartName(selection)}</strong> ersetzen?</>
+            : <><strong>{dartName(selection)}</strong> als Treffer nachtragen?</>}</p>
           {error && <p className="offline" role="alert">{error}</p>}
           <div className="recent-visit-darts">
             <button type="button" className="primary" ref={confirmButton} disabled={!canSave || saving} onClick={() => onConfirm(selection)}>
@@ -155,7 +157,7 @@ export function DartCorrectionEditor({ dartIndex, expected, canSave, saving, err
             </label>
           </div>
           <div className="recent-visit-darts">
-            <button type="button" className="primary" disabled={!selection || sameDart(selection, expected)} onClick={() => setConfirming(true)}>
+            <button type="button" className="primary" disabled={!selection || Boolean(expected && sameDart(selection, expected))} onClick={() => setConfirming(true)}>
               Weiter
             </button>
             <button type="button" onClick={onCancel}>Abbrechen</button>

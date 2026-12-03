@@ -1,10 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DartCorrectionEditor } from "./DartCorrectionEditor";
-import { BoardResetButton } from "./BoardResetButton";
+import { DartFields } from "./DartFields";
+import { BoardControls } from "./BoardControls";
 import { AroundTheCock, type AroundMode, type AroundState } from "./AroundTheCock";
+import { Cricket, type CricketState } from "./Cricket";
 import { PlayerTrainingStatistics } from "./PlayerTrainingStatistics";
 import { PlayerStatistics } from "./PlayerStatistics";
+import { PlayerStatsBanner, type LocalPlayer } from "./PlayerStatsBanner";
+import { ThemeSettings } from "./ThemeSettings";
+import { useCaller } from "./useCaller";
+import type { CallerActivity } from "./caller-events";
 import { Training121, type Training121State } from "./Training121";
+import { RandomCheckout, type RandomCheckoutResult, type RandomCheckoutState } from "./RandomCheckout";
 import { dartName, type DartHit as Dart } from "./dartboard";
 import { MatchSummary, scoringRates, type MatchStatistics } from "./MatchSummary";
 import "./App.css";
@@ -20,17 +27,22 @@ interface Player {
 
 interface GameState {
   training?: Training121State;
+  randomCheckout?: RandomCheckoutState;
   matchId?: string;
+  manualDartInVisit?: boolean;
   botPlayerIds?: number[];
   checkouts?: Dart[][];
   config: {
     startScore: number;
     inMode: string;
     outMode: string;
+    legsToWinSet: number;
+    setsToWinMatch: number;
   };
   players: Player[];
   activePlayerIndex: number;
   currentVisit: {
+    playerId: number;
     darts: Dart[];
     total: number;
     bust: boolean;
@@ -41,14 +53,14 @@ interface GameState {
   set: number;
   finished: boolean;
   winnerId: number | null;
-  history: { playerId: number; total: number; checkout: boolean; darts: Dart[] }[];
+  history: { playerId: number; total: number; checkout: boolean; bust: boolean; darts: Dart[] }[];
 }
 
 interface DartCorrection {
   matchId: string;
   visitIndex: number;
   dartIndex: number;
-  expectedDart: Dart;
+  expectedDart: Dart | null;
 }
 
 interface BotProfile {
@@ -61,27 +73,33 @@ interface BotProfile {
 interface BoardUpdate {
   connected: boolean;
   status: string;
-  reset: "resetting" | "waiting" | null;
+  control: "preparing" | "starting" | "resetting" | "stopping" | "stopped" | "waiting" | "error" | null;
 }
 
-interface LocalPlayer {
-  id: string;
-  name: string;
-  matches: number;
-  wins: number;
-  threeDartAverage: number;
-  first9Average: number;
-  checkoutPercentage: number;
-}
+const boardControlLabels: Record<NonNullable<BoardUpdate["control"]>, string> = {
+  preparing: "Autodarts wird vorbereitet",
+  starting: "Autodarts startet",
+  resetting: "Board-Reset läuft",
+  stopping: "Autodarts stoppt",
+  stopped: "Autodarts gestoppt",
+  waiting: "Warte auf leeres Board",
+  error: "Board-Start oder Reset fehlgeschlagen",
+};
 
-type Screen = "menu" | "x01" | "players" | "statistics" | "training" | "121" | "around";
+type Screen = "menu" | "x01" | "cricket" | "players" | "statistics" | "training" | "121" | "around" | "random-checkout";
 
 function App() {
   const [screen, setScreen] = useState<Screen>("menu");
   const [statisticsPlayer, setStatisticsPlayer] = useState<string | null>(null);
   const [statisticsMode, setStatisticsMode] = useState<"x01" | "training">("x01");
   const [around, setAround] = useState<AroundState | null>(null);
+  const [cricket, setCricket] = useState<CricketState | null>(null);
+  const [alternateManualDart, setAlternateManualDart] = useState(false);
+  const [randomCheckoutResult, setRandomCheckoutResult] = useState<RandomCheckoutResult | null>(null);
   const [game, setGame] = useState<GameState | null>(null);
+  const gamePollVersion = useRef(0);
+  const [stoppingGame, setStoppingGame] = useState(false);
+  const [stopGameError, setStopGameError] = useState("");
   const [board, setBoard] = useState<BoardUpdate | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const [apiConnected, setApiConnected] = useState(false);
@@ -91,7 +109,10 @@ function App() {
   const [dartCorrection, setDartCorrection] = useState<DartCorrection | null>(null);
   const [correctionError, setCorrectionError] = useState("");
   const [savingCorrection, setSavingCorrection] = useState(false);
+  const [endingManualVisit, setEndingManualVisit] = useState(false);
+  const [manualVisitError, setManualVisitError] = useState("");
   const [localPlayers, setLocalPlayers] = useState<LocalPlayer[]>([]);
+  const [profilesLoaded, setProfilesLoaded] = useState(false);
   const [bots, setBots] = useState<BotProfile[]>([]);
   const [botLoadError, setBotLoadError] = useState("");
   const [playerSelections, setPlayerSelections] = useState<(string | null)[]>([null, null, null, null]);
@@ -100,9 +121,24 @@ function App() {
   const [profileLoadError, setProfileLoadError] = useState("");
   const [creatingProfile, setCreatingProfile] = useState(false);
   const [profileListRevision, setProfileListRevision] = useState(0);
-  const setupOpen = screen === "x01" && (!game || Boolean(game.training) || showSetup);
+  const checkoutPractice = Boolean(game?.training || game?.randomCheckout);
+  const practiceTarget = game?.training?.target ?? game?.randomCheckout?.target;
+  const cricketPlayer = cricket?.players[cricket.winnerIndex ?? cricket.activePlayerIndex];
+  const callerActivity: CallerActivity | null = cricket && cricketPlayer ? {
+    mode: "cricket", id: cricket.matchId, visit: cricket.visitIndex, completed: cricket.completed,
+    score: cricket.visitPoints, finished: cricket.finished, player: cricketPlayer.name,
+    slot: (cricket.winnerIndex ?? cricket.activePlayerIndex) + 1,
+  } : around?.matchId ? {
+    mode: "around", id: around.matchId, target: around.target, finished: around.finished,
+  } : game?.matchId && practiceTarget !== undefined ? {
+    mode: "checkout", id: game.matchId, target: practiceTarget, visit: game.history.length,
+    completed: game.currentVisit.completed, score: game.currentVisit.total,
+    checkout: game.currentVisit.checkout, bust: game.currentVisit.bust,
+  } : null;
+  const caller = useCaller(checkoutPractice ? null : game, callerActivity);
+  const setupOpen = screen === "x01" && (!game || checkoutPractice || showSetup);
   const profilesOpen = screen === "players" || screen === "statistics";
-  const trainingSetup = screen === "121" || screen === "around";
+  const trainingSetup = screen === "121" || screen === "around" || screen === "random-checkout";
 
   const [playerCount, setPlayerCount] = useState(2);
   const [names, setNames] = useState([
@@ -141,7 +177,7 @@ function App() {
   }, [setupOpen, apiConnected]);
 
   useEffect(() => {
-    if ((!setupOpen && !profilesOpen && !trainingSetup) || !apiConnected) return;
+    if ((!setupOpen && !profilesOpen && !trainingSetup && screen !== "menu" && screen !== "cricket") || !apiConnected) return;
     const controller = new AbortController();
 
     async function loadPlayers() {
@@ -151,6 +187,7 @@ function App() {
         const players: LocalPlayer[] = await response.json();
         if (!controller.signal.aborted) {
           setLocalPlayers(players);
+          setProfilesLoaded(true);
           setProfileLoadError("");
         }
       } catch {
@@ -193,6 +230,7 @@ function App() {
     let timer: ReturnType<typeof setTimeout>;
 
     async function loadGame() {
+      const version = gamePollVersion.current;
       try {
         const response = await fetch("/api/game/state?includeCheckouts=true", {
           cache: "no-store",
@@ -204,9 +242,11 @@ function App() {
 
         const data = await response.json();
 
-        if (!stopped) {
+        if (!stopped && version === gamePollVersion.current) {
           setAround(data?.around ?? null);
-          setGame(data?.around ? null : data);
+          setCricket(data?.cricket ?? null);
+          setAlternateManualDart(Boolean((data?.cricket || data?.around) && data.manualDartInVisit));
+          setGame(data?.around || data?.cricket ? null : data);
           setApiConnected(true);
         }
       } catch {
@@ -227,8 +267,8 @@ function App() {
   }, []);
 
   async function startGame() {
-    if ((game?.training || around && !around.finished) &&
-      !window.confirm("Das laufende Training beenden und ein X01-Match starten?")) return;
+    if ((checkoutPractice || around && !around.finished || cricket && !cricket.finished) &&
+      !window.confirm("Das laufende Spiel beenden und ein X01-Match starten?")) return;
     setError("");
     const selections = playerSelections.slice(0, playerCount);
 
@@ -247,6 +287,7 @@ function App() {
           botPlayerIds: selections.map((selection) => selection?.startsWith("bot:") ? selection.slice(4) : null),
           legsToWinSet: legs,
           setsToWinMatch: sets,
+          replaceMatchId: cricket?.matchId,
         }),
       });
 
@@ -256,7 +297,10 @@ function App() {
         throw new Error(data.error || "Spielstart fehlgeschlagen");
       }
 
+      gamePollVersion.current++;
       setGame(data);
+      setCricket(null);
+      setStopGameError("");
       setAround(null);
       setCheckoutSelection({ key: "", index: 0 });
       setDartCorrection(null);
@@ -266,31 +310,63 @@ function App() {
     }
   }
 
-  async function startTraining(visits: number, checkpointMode: Training121State["checkpointMode"], playerId: string) {
-    const activeMatch = game && !game.finished && !game.training;
-    if (activeMatch && !window.confirm("Das laufende X01-Match beenden und das 121-Training starten?")) return;
-    if (around && !around.finished && !window.confirm("Around the Cock beenden und 121 starten?")) return;
-    const response = await fetch("/api/training/121/start", {
+  async function stopGame(matchId: string) {
+    if (!window.confirm("Das laufende X01-Match beenden? Die Statistik dieses unvollständigen Matchs wird nicht gespeichert.")) return;
+    setStoppingGame(true);
+    setStopGameError("");
+    try {
+      const response = await fetch("/api/game/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ matchId }),
+      });
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "Spiel konnte nicht beendet werden.");
+      }
+      gamePollVersion.current++;
+      setGame((current) => current?.matchId === matchId ? null : current);
+      setDartCorrection(null);
+      setShowSetup(false);
+      setScreen("menu");
+    } catch (error) {
+      setStopGameError((error as Error).message);
+    } finally {
+      setStoppingGame(false);
+    }
+  }
+
+  async function startCheckoutTraining(mode: "121" | "random-checkout", settings: object, playerId: string) {
+    const activeMatch = game && !game.finished;
+    if ((activeMatch || around && !around.finished || cricket && !cricket.finished) &&
+      !window.confirm("Das laufende Spiel beenden und das neue Training starten?")) return;
+    const response = await fetch(`/api/training/${mode}/start`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ visits, checkpointMode, playerId: playerId || undefined, replaceMatchId: activeMatch ? game.matchId : undefined }),
+      body: JSON.stringify({ ...settings, playerId: playerId || undefined, replaceMatchId: cricket?.matchId ?? game?.matchId }),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Training konnte nicht gestartet werden.");
+    gamePollVersion.current++;
+    setCricket(null);
+    if (mode === "random-checkout") setRandomCheckoutResult(null);
     setDartCorrection(null);
     setAround(null);
     setGame(data);
   }
 
-  async function startAround(mode: AroundMode, playerId: string) {
-    if (game && !game.finished && !window.confirm("Das laufende Spiel beenden und Around the Cock starten?")) return;
+  async function startAround(mode: AroundMode, playerId: string, bull: boolean) {
+    if ((game && !game.finished || cricket && !cricket.finished) &&
+      !window.confirm("Das laufende Spiel beenden und Around the Cock starten?")) return;
     const response = await fetch("/api/training/around/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode, playerId: playerId || undefined, replaceMatchId: game?.matchId }),
+      body: JSON.stringify({ mode, bull, playerId: playerId || undefined, replaceMatchId: cricket?.matchId ?? game?.matchId }),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Training konnte nicht gestartet werden.");
+    gamePollVersion.current++;
+    setCricket(null);
     setDartCorrection(null);
     setGame(null);
     setAround(data);
@@ -302,16 +378,88 @@ function App() {
     setAround(null);
   }
 
-  async function stopTraining() {
-    const response = await fetch("/api/training/121/stop", { method: "POST" });
-    if (!response.ok) throw new Error("Training konnte nicht beendet werden.");
+  async function startCricket(names: [string, string]) {
+    const active = game ?? around ?? cricket;
+    if (active && !active.finished && !window.confirm("Das laufende Spiel beenden und Cricket starten?")) return;
+    const response = await fetch("/api/cricket/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ names, replaceMatchId: active?.matchId }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Cricket konnte nicht gestartet werden.");
+    gamePollVersion.current++;
+    setGame(null);
+    setAround(null);
     setDartCorrection(null);
-    setGame((current) => current?.training ? null : current);
+    setCricket(data);
   }
 
-  function editDart(matchId: string, visitIndex: number, dartIndex: number, expectedDart: Dart) {
+  async function stopCricket(matchId: string) {
+    if (!window.confirm("Das laufende Cricket-Match beenden?")) return;
+    const response = await fetch("/api/cricket/stop", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ matchId }),
+    });
+    if (!response.ok) throw new Error((await response.json()).error || "Cricket konnte nicht beendet werden.");
+    gamePollVersion.current++;
+    setCricket((current) => current?.matchId === matchId ? null : current);
+  }
+
+  async function stopCheckoutTraining(mode: "121" | "random-checkout") {
+    const response = await fetch(`/api/training/${mode}/stop`, { method: "POST" });
+    if (!response.ok) throw new Error("Training konnte nicht beendet werden.");
+    if (mode === "random-checkout") setRandomCheckoutResult(await response.json());
+    setDartCorrection(null);
+    setGame((current) => (mode === "121" ? current?.training : current?.randomCheckout) ? null : current);
+  }
+
+  function editCurrentDart(index: number, dart: Dart | null) {
+    if (savingCorrection || endingManualVisit) return;
+    const alternate = cricket ?? around;
+    if (alternate?.matchId) editDart(alternate.matchId, alternate.visitIndex, index, dart);
+    else if (game?.matchId) editDart(game.matchId, game.history.length, index, dart);
+  }
+
+  function updateCorrectedGame(data: GameState | { cricket?: CricketState; around?: AroundState; manualDartInVisit?: boolean }, matchId: string) {
+    gamePollVersion.current++;
+    if ("cricket" in data && data.cricket) {
+      const updated = data.cricket;
+      setCricket((current) => current?.matchId === matchId ? updated : current);
+    } else if ("around" in data && data.around) {
+      const updated = data.around;
+      setAround((current) => current?.matchId === matchId ? updated : current);
+    } else if ("currentVisit" in data) {
+      setGame((current) => current?.matchId === matchId ? data : current);
+      return;
+    }
+    setAlternateManualDart(Boolean(data.manualDartInVisit));
+  }
+
+  function editDart(matchId: string, visitIndex: number, dartIndex: number, expectedDart: Dart | null) {
     setDartCorrection({ matchId, visitIndex, dartIndex, expectedDart });
     setCorrectionError("");
+  }
+
+  async function finishManualVisit(matchId: string, visitIndex: number) {
+    setEndingManualVisit(true);
+    setManualVisitError("");
+    try {
+      const response = await fetch("/api/game/end-visit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ matchId, visitIndex }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Die Aufnahme konnte nicht abgeschlossen werden.");
+      updateCorrectedGame(data, matchId);
+      setDartCorrection(null);
+    } catch (error) {
+      setManualVisitError((error as Error).message);
+    } finally {
+      setEndingManualVisit(false);
+    }
   }
 
   async function saveDartCorrection(target: DartCorrection, dart: Dart) {
@@ -325,7 +473,7 @@ function App() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Die Korrektur konnte nicht gespeichert werden.");
-      setGame((current) => current?.matchId === data.matchId ? data : current);
+      updateCorrectedGame(data, target.matchId);
       setDartCorrection(null);
     } catch (error) {
       setCorrectionError((error as Error).message);
@@ -370,16 +518,20 @@ function App() {
   let boardLight = "offline";
   let boardLabel = "Board offline";
   if (wsConnected && board) {
-    if (board.reset) {
+    if (board.control) {
+      boardLight = board.control === "error" ? "offline" : "waiting";
+      boardLabel = boardControlLabels[board.control];
+    } else if (board.status === "stopped") {
       boardLight = "waiting";
-      boardLabel = board.reset === "resetting" ? "Board-Reset läuft" : "Warte auf leeres Board";
+      boardLabel = "Autodarts gestoppt";
     } else if (board.connected) {
       boardLight = board.status === "throw" ? "online" : "waiting";
       boardLabel = board.status === "throw" ? "Board bereit"
         : board.status.startsWith("takeout") ? "Darts entnehmen" : "Board wartet";
     }
   }
-  const correctionEditor = dartCorrection && dartCorrection.matchId === game?.matchId && (
+  const alternate = cricket ?? around;
+  const correctionEditor = dartCorrection && dartCorrection.matchId === (alternate?.matchId ?? game?.matchId) && (
     <DartCorrectionEditor
       key={`${dartCorrection.visitIndex}:${dartCorrection.dartIndex}`}
       dartIndex={dartCorrection.dartIndex}
@@ -391,23 +543,58 @@ function App() {
       onCancel={() => setDartCorrection(null)}
     />
   );
+  const currentMatchId = alternate?.matchId ?? game?.matchId;
+  const currentVisitIndex = alternate?.visitIndex ?? game?.history.length ?? 0;
+  const manualCompletion = alternate
+    ? alternateManualDart && alternate.completed && !alternate.finished
+    : game?.manualDartInVisit && game.currentVisit.completed && !game.finished && !botTurn;
+  const manualVisitEnd = manualCompletion && currentMatchId && (
+    <div className="actions">
+      <button
+        type="button"
+        title="Entferne die Darts vor dem Abschliessen."
+        disabled={!apiConnected || savingCorrection || endingManualVisit}
+        onClick={() => void finishManualVisit(currentMatchId, currentVisitIndex)}
+      >
+        Aufnahme abschliessen
+      </button>
+      {manualVisitError && <p className="offline" role="alert">{manualVisitError}</p>}
+    </div>
+  );
 
   return (
     <main className="app">
       <header className="header">
         <div>
           <h1>
-            SCUFFED <span>DARTS</span>
+            <a
+              className="home-link"
+              href="/"
+              aria-label="Scuffed Darts – Hauptmenü"
+              onClick={(event) => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                setScreen("menu");
+              }}
+            >
+              SCUFFED <span>DARTS</span>
+            </a>
           </h1>
           {screen === "x01" && <div className="subtitle">X01 MATCH CENTER</div>}
         </div>
 
-        <div className="connections">
-          <div className={apiConnected ? "online" : "offline"}>
-            ● Backend {apiConnected ? "online" : "offline"}
-          </div>
+        <div className="header-controls">
+          <div className="connections">
+            <div className={apiConnected ? "online" : "offline"}>
+              ● Backend {apiConnected ? "online" : "offline"}
+            </div>
 
-          <div className={boardLight} role="status">● {boardLabel}</div>
+            <div className={boardLight} role="status">● {boardLabel}</div>
+          </div>
+          <ThemeSettings
+            caller={caller}
+            names={[...localPlayers.map((player) => player.name), ...(game?.players.map((player) => player.name) ?? []), ...(cricket?.players.map((player) => player.name) ?? []), ...names.slice(0, playerCount)].filter((name) => name.trim())}
+          />
         </div>
       </header>
 
@@ -420,34 +607,50 @@ function App() {
       )}
 
       {screen === "menu" && (
-        <nav className="menu-tiles" aria-label="Hauptmenü">
-          <button
-            type="button"
-            className="menu-tile menu-tile-primary"
-            onClick={() => {
-              setShowSetup(false);
-              setScreen("x01");
+        <>
+          <PlayerStatsBanner
+            players={localPlayers}
+            loaded={profilesLoaded}
+            error={profileLoadError}
+            onPlayer={(id) => {
+              setStatisticsMode("x01");
+              setStatisticsPlayer(id);
+              setScreen("statistics");
             }}
-          >
-            <strong>X01</strong>
-            <span>{game && !game.training ? (game.finished ? "Matchübersicht öffnen" : "Laufendes Match öffnen") : "301, 501, 701 oder 901 spielen"}</span>
-          </button>
-          <button type="button" className="menu-tile" onClick={() => setScreen("players")}>
-            <strong>Spieler</strong>
-            <span>Lokale Spielerprofile anlegen</span>
-          </button>
-          <button type="button" className="menu-tile" onClick={() => {
-            setStatisticsPlayer(null);
-            setScreen("statistics");
-          }}>
-            <strong>Statistiken</strong>
-            <span>X01- und Trainingsstatistiken</span>
-          </button>
-          <button type="button" className="menu-tile" onClick={() => setScreen("training")}>
-            <strong>Training</strong>
-            <span>121 und Around the Cock</span>
-          </button>
-        </nav>
+            onCreatePlayer={() => setScreen("players")}
+          />
+          <nav className="menu-tiles home-tiles" aria-label="Hauptmenü">
+            <button
+              type="button"
+              className="menu-tile menu-tile-primary"
+              onClick={() => {
+                setShowSetup(false);
+                setScreen("x01");
+              }}
+            >
+              <strong>X01</strong>
+              <span>{game && !checkoutPractice ? (game.finished ? "Matchübersicht öffnen" : "Laufendes Match öffnen") : "301, 501, 701 oder 901 spielen"}</span>
+            </button>
+            <button type="button" className="menu-tile home-training" onClick={() => setScreen("training")}>
+              <strong>Training</strong>
+              <span>Checkouts und Segmente</span>
+            </button>
+            <button type="button" className="menu-tile home-cricket" onClick={() => setScreen("cricket")}>
+              <strong>Cricket</strong>
+              <span>{cricket ? (cricket.finished ? "Ergebnis ansehen" : "Laufendes Match öffnen") : "15 bis 20 und Bull"}</span>
+            </button>
+            <button type="button" className="menu-tile home-players" onClick={() => setScreen("players")}>
+              <strong>Spieler hinzufügen</strong>
+            </button>
+            <button type="button" className="menu-tile home-statistics" onClick={() => {
+              setStatisticsPlayer(null);
+              setScreen("statistics");
+            }}>
+              <strong>Statistiken</strong>
+              <span>X01 und Training</span>
+            </button>
+          </nav>
+        </>
       )}
 
       {screen === "training" && (
@@ -460,17 +663,31 @@ function App() {
             <strong>Around the Cock</strong>
             <span>{around && !around.finished ? "Training fortsetzen" : "Segmente von 1 bis 20 treffen"}</span>
           </button>
+          <button type="button" className="menu-tile" onClick={() => setScreen("random-checkout")}>
+            <strong>RandomAh Checkout</strong>
+            <span>{game?.randomCheckout ? "Training fortsetzen" : "Zufällige Checkout-Ziele"}</span>
+          </button>
         </nav>
       )}
 
+      {screen === "cricket" && <>
+        <Cricket state={cricket} profiles={localPlayers} apiConnected={apiConnected} onStart={startCricket} onStop={stopCricket} onEditDart={editCurrentDart} />
+        {cricket && correctionEditor}
+        {cricket && manualVisitEnd}
+      </>}
+
       {screen === "around" && (
-        <AroundTheCock
+        <><AroundTheCock
           state={around}
           profiles={localPlayers}
           apiConnected={apiConnected}
           onStart={startAround}
           onStop={stopAround}
+          onEditDart={editCurrentDart}
         />
+        {around && correctionEditor}
+        {around && manualVisitEnd}
+        </>
       )}
 
       {screen === "121" && (
@@ -482,13 +699,31 @@ function App() {
             checkout={checkoutRoutes[0] ?? []}
             apiConnected={apiConnected}
             profiles={localPlayers}
-            onStart={startTraining}
-            onStop={stopTraining}
-            onEditDart={(index, dart) => {
-              if (game?.training && game.matchId && !savingCorrection) editDart(game.matchId, game.history.length, index, dart);
-            }}
+            onStart={(visits, checkpointMode, id) => startCheckoutTraining("121", { visits, checkpointMode }, id)}
+            onStop={() => stopCheckoutTraining("121")}
+            onEditDart={editCurrentDart}
           />
           {game?.training && correctionEditor}
+          {game?.training && manualVisitEnd}
+        </>
+      )}
+
+      {screen === "random-checkout" && (
+        <>
+          <RandomCheckout
+            training={game?.randomCheckout}
+            result={randomCheckoutResult}
+            visit={game?.currentVisit}
+            remaining={game?.players[0]?.remaining}
+            checkout={checkoutRoutes[0] ?? []}
+            apiConnected={apiConnected}
+            profiles={localPlayers}
+            onStart={(visits, ranges, id) => startCheckoutTraining("random-checkout", { visits, ranges }, id)}
+            onStop={() => stopCheckoutTraining("random-checkout")}
+            onEditDart={editCurrentDart}
+          />
+          {game?.randomCheckout && correctionEditor}
+          {game?.randomCheckout && manualVisitEnd}
         </>
       )}
 
@@ -641,7 +876,7 @@ function App() {
               Spiel starten
             </button>
 
-            {game && !game.training && (
+            {game && !checkoutPractice && (
               <button onClick={() => setShowSetup(false)}>
                 Zurück
               </button>
@@ -718,7 +953,7 @@ function App() {
         </section>
       )}
 
-      {screen === "x01" && game && !game.training && !showSetup && (
+      {screen === "x01" && game && !checkoutPractice && !showSetup && (
         <>
           <div className="match-info">
             <span>
@@ -798,43 +1033,16 @@ function App() {
               <section className="visit panel">
                 <div className="visit-heading">
                   <h3>Aktuelle Aufnahme</h3>
-                  <BoardResetButton apiConnected={apiConnected} />
+                  <BoardControls apiConnected={apiConnected} />
                 </div>
 
-                <div className="darts">
-                  {[0, 1, 2].map((index) => {
-                    const thrown = game.currentVisit.darts[index];
-                    const hint = checkoutRoute[index - game.currentVisit.darts.length];
-                  const matchId = game.matchId;
-                  if (thrown && matchId && !botTurn) {
-                    return (
-                      <button
-                        className="dart dart-edit"
-                        type="button"
-                        key={index}
-                        disabled={!apiConnected || savingCorrection}
-                        onClick={() => editDart(matchId, game.history.length, index, thrown)}
-                        aria-label={`Dart ${index + 1} korrigieren, ${dartName(thrown)}`}
-                      >
-                        <small>DART {index + 1}</small>
-                        <strong>{dartName(thrown)}</strong>
-                      </button>
-                    );
-                  }
-                    return (
-                      <div className="dart" key={index}>
-                        <small>DART {index + 1}</small>
-                        {thrown ? (
-                          <strong>{dartName(thrown)}</strong>
-                        ) : hint ? (
-                          <strong className="checkout-hint" title="Checkout-Vorschlag">{dartName(hint)}</strong>
-                        ) : (
-                          <strong>–</strong>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+                <DartFields
+                  darts={game.currentVisit.darts}
+                  checkout={checkoutRoute}
+                  completed={game.currentVisit.completed}
+                  disabled={!apiConnected || savingCorrection || endingManualVisit}
+                  onEdit={game.matchId && !botTurn ? editCurrentDart : undefined}
+                />
 
                 {checkoutRoutes.length > 1 && (
                   <button
@@ -892,12 +1100,21 @@ function App() {
           )}
 
           {correctionEditor}
+          {manualVisitEnd}
 
           <div className="actions">
-            <button onClick={() => setShowSetup(true)}>
+            <button disabled={stoppingGame} onClick={() => setShowSetup(true)}>
               Neues Spiel
             </button>
+            {!game.finished && game.matchId && (
+              <button className="danger-button" type="button" disabled={!apiConnected || stoppingGame} onClick={() => {
+                if (game.matchId) void stopGame(game.matchId);
+              }}>
+                {stoppingGame ? "Wird beendet …" : "Spiel beenden"}
+              </button>
+            )}
           </div>
+          {stopGameError && <p className="offline" role="alert">{stopGameError}</p>}
         </>
       )}
 

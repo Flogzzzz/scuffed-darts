@@ -1,4 +1,5 @@
-import { X01Engine, type X01State } from "@scuffed-darts/game-engine";
+import type { X01State } from "@scuffed-darts/game-engine";
+import { checkoutTrainingEngine } from "./checkout-training";
 
 const startTarget = 121;
 
@@ -8,6 +9,7 @@ export interface Training121Config {
 }
 
 export class Training121 {
+  readonly variant = "121";
   private target = startTarget;
   private checkpoint: number | null = null;
   private notice: "checkpoint" | "advanced" | "lightReset" | "failed" | null = null;
@@ -17,14 +19,7 @@ export class Training121 {
   constructor(private readonly config: Training121Config) {}
 
   newTargetEngine() {
-    return new X01Engine({
-      startScore: this.target,
-      inMode: "single",
-      outMode: "double",
-      players: ["Training"],
-      legsToWinSet: 1,
-      setsToWinMatch: 1,
-    });
+    return checkoutTrainingEngine(this.target);
   }
 
   snapshot(state: X01State) {

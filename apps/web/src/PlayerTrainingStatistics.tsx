@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 interface TrainingResult {
-  variant: "121" | "around-single" | "around-multi";
+  variant: "121" | "random-checkout" | "around-single" | "around-multi" | "around-single-bull" | "around-multi-bull";
   sessions: number;
   totalDarts: number;
   fewestDarts: number;
@@ -11,8 +11,11 @@ interface TrainingResult {
 
 const labels = {
   "121": "121",
+  "random-checkout": "RandomAh Checkout",
   "around-single": "Around the Cock · Single",
   "around-multi": "Around the Cock · Multi",
+  "around-single-bull": "Around the Cock · Single mit Bull",
+  "around-multi-bull": "Around the Cock · Multi mit Bull",
 };
 
 export function PlayerTrainingStatistics({ playerId, onBack }: { playerId: string; onBack: () => void }) {
@@ -47,7 +50,7 @@ export function PlayerTrainingStatistics({ playerId, onBack }: { playerId: strin
           <dl>
             <div><dt>Trainings</dt><dd>{result.sessions}</dd></div>
             <div><dt>Pfeile insgesamt</dt><dd>{result.totalDarts}</dd></div>
-            {result.variant === "121" ? (
+            {result.variant === "121" || result.variant === "random-checkout" ? (
               <div><dt>Höchstes Checkout</dt><dd>{result.bestCheckout || "–"}</dd></div>
             ) : (
               <>

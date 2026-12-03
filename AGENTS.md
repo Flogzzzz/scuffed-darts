@@ -7,6 +7,7 @@
 - Übergib der Board-Integration auch unveränderte Polling-Updates. Zähle gleiche Treffer an verschiedenen Positionen separat. Behandle Verbindungsabbrüche getrennt von Dartentnahme und Aufnahmeabschluss.
 - Erhalte das dunkle, responsive Sport-Dashboard mit grossen Punkteständen und grünem Akzent. Grundlegende Designänderungen brauchen einen ausdrücklichen Auftrag. Vermeide ablenkende Animationen.
 - Führe nach Änderungen passende Tests und TypeScript-Prüfungen aus. Ergänze Regressionstests bei Änderungen der Spiellogik. Weise separat aus, was am physischen Board geprüft wurde und was noch offen ist.
+- Binde jeden Spiel- und Trainingsmodus an die gemeinsame Dartkorrektur und den Caller an. Unterstütze das Nachtragen ab dem ersten Dart und prüfe die Ansagen für Zugwechsel, Ziele und Ergebnisse nach den Regeln des Modus.
 - Dokumentiere relevante Architekturentscheidungen und aktualisiere die Roadmap bei Änderungen.
 - Fordere keine Administratorrechte an und ändere Dateien ausserhalb des Projektverzeichnisses nur mit Zustimmung. Verwende keine destruktiven Git-Befehle. Speichere keine Zugangsdaten oder Tokens im Projekt.
 - Der Nutzer hat für dieses Repository freigegeben, geprüfte Änderungen des aktuellen Prompts mit passender Commit-Nachricht zu committen und auf `origin` zu pushen. Prüfe vor dem Commit den Staging-Diff und vor dem Push die ausstehenden Commits. Erfasse nur die Änderungen des aktuellen Auftrags und pushe keine weiteren lokalen Commits ohne Freigabe.

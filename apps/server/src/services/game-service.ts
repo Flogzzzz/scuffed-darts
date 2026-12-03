@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
   X01Engine,
+  CricketEngine,
+  isValidDart,
   type X01Config,
   type Dart,
   type X01State,
@@ -9,14 +11,16 @@ import type { PlayerStore } from "./player-store";
 import { chooseBotDart, type BotDefinition } from "./bot-player";
 import { Training121, type Training121Config } from "./training-121";
 import { AroundTheCock, type AroundMode } from "./around-the-cock";
+import { RandomCheckout, type RandomCheckoutConfig } from "./random-checkout";
 
 let game: X01Engine | null = null;
 let matchRevision = 0;
 let matchId: string | null = null;
 let matchBots: readonly (BotDefinition | null)[] = [];
 let matchProfiles: { matchId: string; store: PlayerStore; ids: (string | null)[] } | null = null;
-let training: Training121 | null = null;
+let training: Training121 | RandomCheckout | null = null;
 let around: AroundTheCock | null = null;
+let cricket: CricketEngine | null = null;
 type TrainingProfile = { store: PlayerStore; id: string };
 let trainingProfile: (TrainingProfile & { sessionId: string }) | null = null;
 
@@ -28,6 +32,7 @@ export function startGame(
   game = new X01Engine(config);
   training = null;
   around = null;
+  cricket = null;
   trainingProfile = null;
   matchId = randomUUID();
   matchProfiles = profiles ? { ...profiles, matchId } : null;
@@ -37,10 +42,18 @@ export function startGame(
 }
 
 export function startTraining(config: Training121Config, profile?: TrainingProfile) {
-  const session = new Training121(config);
+  return startCheckoutTraining(new Training121(config), profile);
+}
+
+export function startRandomCheckout(config: RandomCheckoutConfig, profile?: TrainingProfile) {
+  return startCheckoutTraining(new RandomCheckout(config), profile);
+}
+
+function startCheckoutTraining(session: Training121 | RandomCheckout, profile?: TrainingProfile) {
   game = session.newTargetEngine();
   training = session;
   around = null;
+  cricket = null;
   trainingProfile = profile ? { ...profile, sessionId: randomUUID() } : null;
   matchId = randomUUID();
   matchProfiles = null;
@@ -49,8 +62,9 @@ export function startTraining(config: Training121Config, profile?: TrainingProfi
   return game.getState();
 }
 
-export function startAround(mode: AroundMode, playerName: string, profile?: TrainingProfile) {
-  around = new AroundTheCock(mode, playerName);
+export function startAround(mode: AroundMode, playerName: string, bull: boolean, profile?: TrainingProfile) {
+  around = new AroundTheCock(mode, playerName, bull);
+  cricket = null;
   game = null;
   training = null;
   trainingProfile = profile ? { ...profile, sessionId: randomUUID() } : null;
@@ -62,24 +76,74 @@ export function startAround(mode: AroundMode, playerName: string, profile?: Trai
 }
 
 export function getAround() {
-  return around?.snapshot();
+  return around && { ...around.snapshot(), matchId };
+}
+
+export function startCricket(names: readonly [string, string]) {
+  clearActiveGame();
+  cricket = new CricketEngine(names);
+  matchId = randomUUID();
+  return { ...cricket.snapshot(), matchId };
+}
+
+export function getCricket() {
+  return cricket && { ...cricket.snapshot(), matchId };
+}
+
+export function stopCricket(expectedMatchId: string) {
+  if (!cricket || matchId !== expectedMatchId) return false;
+  clearActiveGame();
+  return true;
 }
 
 export function getTraining(state: X01State) {
-  return training?.snapshot(state);
+  return training?.variant === "121" ? training.snapshot(state) : undefined;
 }
 
-export function stopTraining(mode: "121" | "around") {
-  if (mode === "121" ? !training : !around) return;
+export function getRandomCheckout(state: X01State) {
+  return training?.variant === "random-checkout" ? training.snapshot(state) : undefined;
+}
+
+export function isCheckoutTraining() {
+  return training !== null;
+}
+
+export function finishRandomCheckout() {
+  const session = training;
+  const state = getGameState();
+  if (session?.variant !== "random-checkout" || !state) return null;
+  if (state.currentVisit.completed) endVisit();
+  const result = session.result();
+  stopTraining("random-checkout");
+  return result;
+}
+
+export function stopTraining(mode: "121" | "around" | "random-checkout") {
+  if (mode === "around" ? !around : training?.variant !== mode) return;
+  clearActiveGame();
+}
+
+export function stopGame(expectedMatchId: string) {
+  const current = getGameState();
+  if (!current || current.finished || training || matchId !== expectedMatchId) return false;
+  clearActiveGame();
+  return true;
+}
+
+function clearActiveGame() {
   training = null;
   around = null;
+  cricket = null;
   trainingProfile = null;
+  matchProfiles = null;
+  matchBots = [];
   game = null;
   matchId = null;
   matchRevision++;
 }
 
 export function getBoardVisit() {
+  if (cricket) return { ...cricket.snapshot(), botTurn: false };
   const drill = getAround();
   if (drill) return { ...drill, botTurn: false };
   const state = getGameState();
@@ -94,19 +158,43 @@ export function getBoardVisit() {
 }
 
 export function throwBoardDart(dart: Dart) {
-  if (around) around.throwDart(dart);
+  if (cricket) cricket.throwDart(dart);
+  else if (around) around.throwDart(dart);
   else throwDart(dart);
 }
 
 export function endBoardVisit() {
+  if (cricket) return cricket.endVisit();
   if (!around) return endVisit().history.length;
   const visit = around.snapshot();
-  if (visit.target > 20 && trainingProfile) {
+  if (visit.target === null && trainingProfile) {
     const { store, sessionId, id } = trainingProfile;
-    store.saveTraining(sessionId, id, `around-${visit.mode}`, visit.dartsThrown);
+    store.saveTraining(sessionId, id, `around-${visit.mode}${visit.bull ? "-bull" : ""}`, visit.dartsThrown);
   }
   around.endVisit();
   return visit.visitIndex + 1;
+}
+
+export function getAlternateGame() {
+  const cricket = getCricket();
+  const around = getAround();
+  return cricket ? { cricket } : around ? { around } : null;
+}
+
+export function editAlternateDart(target: { matchId: string; visitIndex: number; dartIndex: number; expectedDart: Dart | null; dart: Dart }) {
+  const mode = cricket ?? around;
+  const visit = mode?.snapshot();
+  if (!mode || !visit || visit.finished || target.matchId !== matchId || target.visitIndex !== visit.visitIndex) return false;
+  if (!isValidDart(target.dart)) throw new Error("Ungültiger Dart-Treffer.");
+  const previous = visit.darts[target.dartIndex];
+  if (target.expectedDart === null) {
+    if (visit.completed || target.dartIndex !== visit.darts.length) return false;
+    mode.throwDart(target.dart);
+  } else {
+    if (previous?.segment !== target.expectedDart.segment || previous.multiplier !== target.expectedDart.multiplier) return false;
+    mode.correctDart(target.dartIndex, target.dart);
+  }
+  return true;
 }
 
 export function getMatchId() {
@@ -179,7 +267,7 @@ export function endVisit() {
   return engine.transaction(() => {
     const state = engine.endVisit();
     const next = session.endVisit(state, profile
-      ? (darts, bestCheckout) => profile.store.saveTraining(profile.sessionId, profile.id, "121", darts, bestCheckout)
+      ? (darts, bestCheckout) => profile.store.saveTraining(profile.sessionId, profile.id, session.variant, darts, bestCheckout)
       : undefined);
     if (!next) return state;
     game = next;
@@ -189,7 +277,7 @@ export function endVisit() {
 }
 
 export function undo() {
-  if (trainingProfile && training) throw new Error("Undo ist im gespeicherten 121-Training nicht verfügbar.");
+  if (trainingProfile && training) throw new Error("Undo ist im gespeicherten Checkout-Training nicht verfügbar.");
   return updateMatch((engine) => engine.undo());
 }
 
@@ -198,7 +286,7 @@ export function correctDart(index: number, dart: Dart, preservePlayerAssignments
     if (training) {
       const history = engine.getState().history;
       const completedDarts = history.reduce((total, visit) => total + visit.darts.length, 0);
-      if (index < completedDarts) throw new Error("Im 121-Training kannst du Darts der laufenden Aufnahme korrigieren.");
+      if (index < completedDarts) throw new Error("Im Checkout-Training kannst du Darts der laufenden Aufnahme korrigieren.");
     }
     if (!preservePlayerAssignments) return engine.correctDart(index, dart);
     return engine.transaction(() => {

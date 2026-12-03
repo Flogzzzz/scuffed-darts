@@ -1,6 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0" || exit /b 1
+if exist ".toolchain\node\node.exe" set "PATH=%CD%\.toolchain\node;%CD%\.toolchain\pnpm;%PATH%"
 
 where node.exe >nul 2>&1
 if errorlevel 1 (
