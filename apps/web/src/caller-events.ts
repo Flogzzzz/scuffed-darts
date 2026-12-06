@@ -6,6 +6,7 @@ interface ScoredVisit {
 }
 
 interface CallerMatch {
+  bullOff?: { winnerIndex: number | null };
   matchId?: string;
   players: { id: number; name: string; remaining: number }[];
   activePlayerIndex: number;
@@ -30,7 +31,7 @@ export function callerEvents(previous: CallerMatch | null, current: CallerMatch)
 
   const events: Call[] = [];
   let leg = 1;
-  let starter = 0;
+  let starter = current.bullOff?.winnerIndex ?? 0;
   const legs = new Map<number, number>();
   const sets = new Map<number, number>();
   const opening = (): Call => ({ type: "opening", leg, player: current.players[starter].name, slot: starter + 1 });
@@ -105,6 +106,7 @@ export const callerPhrases = {
   "leg-its": "Leg, it’s",
   "throw-first": "to throw first",
   "to-throw": "to throw",
+  "to-bull": "to throw for bull",
   "you-require": "you require",
   "next-target": "Next target",
   "bull": "Bull",
@@ -147,13 +149,18 @@ function playerCue(player: string, slot: number): CallerCue {
 }
 
 export type CallerActivity =
+  | { mode: "bull-off"; id: string; player: string; slot: number; visit: number }
   | { mode: "checkout"; id: string; target: number; visit: number; completed: boolean; score: number; checkout: boolean; bust: boolean }
   | { mode: "around"; id: string; target: number | "bull" | null; finished: boolean }
   | { mode: "cricket"; id: string; player: string; slot: number; visit: number; completed: boolean; score: number; finished: boolean };
 
 export function activityCues(previous: CallerActivity | null, current: CallerActivity): CallerCue[] {
   const fresh = previous?.mode !== current.mode || previous.id !== current.id;
-  if (current.mode === "checkout") {
+  if (current.mode === "bull-off") {
+    if (fresh || previous.mode !== "bull-off" || previous.visit !== current.visit) {
+      return [playerCue(current.player, current.slot), phrase("to-bull")];
+    }
+  } else if (current.mode === "checkout") {
     if (fresh) return [phrase("next-target"), { keys: [`score:${current.target}`], text: String(current.target) }];
     if (previous.mode === "checkout" && current.completed &&
       (previous.visit !== current.visit || !previous.completed || previous.checkout !== current.checkout ||

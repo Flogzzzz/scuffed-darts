@@ -8,7 +8,8 @@ import {
   type X01State,
 } from "@scuffed-darts/game-engine";
 import type { PlayerStore } from "./player-store";
-import { chooseBotDart, type BotDefinition } from "./bot-player";
+import { chooseBotBullPosition, chooseBotDart, type BotDefinition } from "./bot-player";
+import { BullOff } from "./bull-off";
 import { Training121, type Training121Config } from "./training-121";
 import { AroundTheCock, type AroundMode } from "./around-the-cock";
 import { RandomCheckout, type RandomCheckoutConfig } from "./random-checkout";
@@ -21,15 +22,18 @@ let matchProfiles: { matchId: string; store: PlayerStore; ids: (string | null)[]
 let training: Training121 | RandomCheckout | null = null;
 let around: AroundTheCock | null = null;
 let cricket: CricketEngine | null = null;
+let bullOff: BullOff | null = null;
 type TrainingProfile = { store: PlayerStore; id: string };
 let trainingProfile: (TrainingProfile & { sessionId: string }) | null = null;
 
 export function startGame(
   config: X01Config,
   profiles?: { store: PlayerStore; ids: (string | null)[] },
-  bots: readonly (BotDefinition | null)[] = []
+  bots: readonly (BotDefinition | null)[] = [],
+  withBullOff = false
 ) {
   game = new X01Engine(config);
+  bullOff = withBullOff && config.players.length > 1 ? new BullOff(config.players.length) : null;
   training = null;
   around = null;
   cricket = null;
@@ -51,6 +55,7 @@ export function startRandomCheckout(config: RandomCheckoutConfig, profile?: Trai
 
 function startCheckoutTraining(session: Training121 | RandomCheckout, profile?: TrainingProfile) {
   game = session.newTargetEngine();
+  bullOff = null;
   training = session;
   around = null;
   cricket = null;
@@ -64,6 +69,7 @@ function startCheckoutTraining(session: Training121 | RandomCheckout, profile?: 
 
 export function startAround(mode: AroundMode, playerName: string, bull: boolean, profile?: TrainingProfile) {
   around = new AroundTheCock(mode, playerName, bull);
+  bullOff = null;
   cricket = null;
   game = null;
   training = null;
@@ -134,6 +140,7 @@ function clearActiveGame() {
   training = null;
   around = null;
   cricket = null;
+  bullOff = null;
   trainingProfile = null;
   matchProfiles = null;
   matchBots = [];
@@ -143,6 +150,11 @@ function clearActiveGame() {
 }
 
 export function getBoardVisit() {
+  if (bullOff?.active) {
+    const visit = bullOff.snapshot();
+    return { finished: false, completed: visit.dart !== null, darts: visit.dart ? [visit.dart] : [],
+      visitIndex: visit.visitIndex, botTurn: Boolean(matchBots[visit.playerIndex]) };
+  }
   if (cricket) return { ...cricket.snapshot(), botTurn: false };
   const drill = getAround();
   if (drill) return { ...drill, botTurn: false };
@@ -158,12 +170,17 @@ export function getBoardVisit() {
 }
 
 export function throwBoardDart(dart: Dart) {
-  if (cricket) cricket.throwDart(dart);
+  if (bullOff?.active) bullOff.throw(dart);
+  else if (cricket) cricket.throwDart(dart);
   else if (around) around.throwDart(dart);
   else throwDart(dart);
 }
 
 export function endBoardVisit() {
+  if (bullOff?.active) {
+    bullOff.finishHuman();
+    return advanceBullOff();
+  }
   if (cricket) return cricket.endVisit();
   if (!around) return endVisit().history.length;
   const visit = around.snapshot();
@@ -173,6 +190,27 @@ export function endBoardVisit() {
   }
   around.endVisit();
   return visit.visitIndex + 1;
+}
+
+export function getBullOff() { return bullOff?.snapshot(); }
+
+export function isBulling() { return bullOff?.active === true; }
+
+function advanceBullOff() {
+  const result = bullOff?.snapshot();
+  if (!result || result.winnerIndex === null) return result?.visitIndex ?? 0;
+  if (game) {
+    game = new X01Engine(game.getState().config, result.winnerIndex);
+    matchRevision++;
+  }
+  return 0;
+}
+
+export function confirmBullThrow(expectedMatchId: string, visitIndex: number, distance?: number | null) {
+  if (!bullOff?.active || expectedMatchId !== matchId || bullOff.snapshot().visitIndex !== visitIndex ||
+    matchBots[bullOff.activePlayerIndex] || !bullOff.finishHuman(distance)) return false;
+  advanceBullOff();
+  return true;
 }
 
 export function getAlternateGame() {
@@ -210,6 +248,14 @@ export function isBotTurn(state: X01State) {
 }
 
 export function playBotStep() {
+  if (bullOff?.active) {
+    const bot = matchBots[bullOff.activePlayerIndex];
+    if (bot) {
+      bullOff.finishPosition(chooseBotBullPosition(bot));
+      advanceBullOff();
+    }
+    return;
+  }
   const state = getGameState();
   if (!state || state.finished) return;
   const bot = matchBots[state.activePlayerIndex];
@@ -228,6 +274,7 @@ export function playBotStep() {
 }
 
 function updateMatch(action: (engine: X01Engine) => X01State) {
+  if (isBulling()) throw new Error("Schliesse zuerst das Ausbullen ab.");
   if (!game) throw new Error("No active game");
   const engine = game;
   const profiles = matchProfiles;
@@ -252,6 +299,7 @@ export function getGameState() {
 }
 
 export function throwDart(dart: Dart) {
+  if (isBulling()) throw new Error("Schliesse zuerst das Ausbullen ab.");
   if (!game) {
     throw new Error("No active game");
   }
@@ -315,5 +363,6 @@ export function getGameStatistics() {
 }
 
 export function getCheckoutRecommendations() {
+  if (isBulling()) return [];
   return game?.getCheckoutRecommendations() ?? [];
 }

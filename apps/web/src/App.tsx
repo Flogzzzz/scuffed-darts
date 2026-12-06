@@ -3,6 +3,7 @@ import { DartCorrectionEditor } from "./DartCorrectionEditor";
 import { DartCorrectionContext, type RenderCorrectionBoard } from "./dart-correction-context";
 import { DartFields } from "./DartFields";
 import { VisitDartboard } from "./VisitDartboard";
+import { BullOffView, type BullOffState } from "./BullOffView";
 import { LiveMatchStatistics } from "./LiveMatchStatistics";
 import { BoardControls } from "./BoardControls";
 import { AroundTheCock, type AroundMode, type AroundState } from "./AroundTheCock";
@@ -33,6 +34,7 @@ interface GameState {
   randomCheckout?: RandomCheckoutState;
   matchId?: string;
   manualDartInVisit?: boolean;
+  bullOff?: BullOffState;
   botPlayerIds?: number[];
   checkouts?: Dart[][];
   config: {
@@ -125,6 +127,7 @@ function App() {
   const [creatingProfile, setCreatingProfile] = useState(false);
   const [profileListRevision, setProfileListRevision] = useState(0);
   const checkoutPractice = Boolean(game?.training || game?.randomCheckout);
+  const bullOff = game?.bullOff?.winnerIndex === null ? game.bullOff : undefined;
   const practiceTarget = game?.training?.target ?? game?.randomCheckout?.target;
   const cricketPlayer = cricket?.players[cricket.winnerIndex ?? cricket.activePlayerIndex];
   const callerActivity: CallerActivity | null = cricket && cricketPlayer ? {
@@ -137,8 +140,11 @@ function App() {
     mode: "checkout", id: game.matchId, target: practiceTarget, visit: game.history.length,
     completed: game.currentVisit.completed, score: game.currentVisit.total,
     checkout: game.currentVisit.checkout, bust: game.currentVisit.bust,
+  } : game?.matchId && bullOff ? {
+    mode: "bull-off", id: game.matchId, visit: bullOff.visitIndex, player: game.players[bullOff.playerIndex].name,
+    slot: bullOff.playerIndex + 1,
   } : null;
-  const caller = useCaller(checkoutPractice ? null : game, callerActivity);
+  const caller = useCaller(checkoutPractice || bullOff ? null : game, callerActivity);
   const setupOpen = screen === "x01" && (!game || checkoutPractice || showSetup);
   const profilesOpen = screen === "players" || screen === "statistics";
   const trainingSetup = screen === "121" || screen === "around" || screen === "random-checkout";
@@ -156,6 +162,7 @@ function App() {
   const [outMode, setOutMode] = useState("double");
   const [legs, setLegs] = useState(3);
   const [sets, setSets] = useState(1);
+  const [withBullOff, setWithBullOff] = useState(false);
 
   useEffect(() => {
     if (!setupOpen || !apiConnected) return;
@@ -290,6 +297,7 @@ function App() {
           botPlayerIds: selections.map((selection) => selection?.startsWith("bot:") ? selection.slice(4) : null),
           legsToWinSet: legs,
           setsToWinMatch: sets,
+          bullOff: withBullOff && playerCount > 1,
           replaceMatchId: cricket?.matchId,
         }),
       });
@@ -423,6 +431,18 @@ function App() {
     const alternate = cricket ?? around;
     if (alternate?.matchId) editDart(alternate.matchId, alternate.visitIndex, index, dart);
     else if (game?.matchId) editDart(game.matchId, game.history.length, index, dart);
+  }
+
+  async function confirmBullThrow(matchId: string, visitIndex: number, distance?: number | null) {
+    const response = await fetch("/api/game/bull/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ matchId, visitIndex, distance }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Der Wurf konnte nicht übernommen werden.");
+    gamePollVersion.current++;
+    setGame((current) => current?.matchId === matchId ? data : current);
   }
 
   function updateCorrectedGame(data: GameState | { cricket?: CricketState; around?: AroundState; manualDartInVisit?: boolean }, matchId: string) {
@@ -809,6 +829,13 @@ function App() {
             </label>
           </div>
 
+          {playerCount > 1 && (
+            <label className="training-checkbox">
+              <input type="checkbox" checked={withBullOff} onChange={(event) => setWithBullOff(event.target.checked)} />
+              Vor dem Spiel ausbullen
+            </label>
+          )}
+
           <h3>Spieler</h3>
           {profileLoadError && <p className="offline" role="alert">{profileLoadError}</p>}
           {botLoadError && <p className="offline" role="alert">{botLoadError}</p>}
@@ -973,7 +1000,14 @@ function App() {
             </div>
           )}
 
-          {game.finished ? (
+          {game.bullOff?.winnerIndex != null && game.history.length === 0 && (
+            <p className="status">{game.players[game.bullOff.winnerIndex].name} hat das Ausbullen gewonnen und beginnt.</p>
+          )}
+          {bullOff && game.matchId ? (
+            <BullOffView key={`${game.matchId}:${bullOff.visitIndex}`} state={bullOff} players={game.players}
+              botTurn={Boolean(game.botPlayerIds?.includes(bullOff.playerIndex))} apiConnected={apiConnected}
+              onConfirm={(distance) => confirmBullThrow(game.matchId!, bullOff.visitIndex, distance)} />
+          ) : game.finished ? (
             <MatchSummary players={game.players} winnerId={game.winnerId} history={game.history} />
           ) : (
             <div className="game-layout">
@@ -1077,7 +1111,7 @@ function App() {
             </div>
           )}
 
-          <LiveMatchStatistics key={game.matchId} players={game.players} history={game.history} currentVisit={game.finished ? undefined : game.currentVisit} />
+          {!bullOff && <LiveMatchStatistics key={game.matchId} players={game.players} history={game.history} currentVisit={game.finished ? undefined : game.currentVisit} />}
 
           {lastHumanVisit && game.matchId && (
             <details className="panel recent-visit">

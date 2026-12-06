@@ -59,7 +59,7 @@ export class X01Engine {
   private readonly config: X01Config;
   private actions: GameAction[] = [];
 
-  constructor(config: X01Config) {
+  constructor(config: X01Config, private readonly firstStarterIndex = 0) {
     if (
       !Number.isSafeInteger(config.startScore) ||
       config.startScore < 2
@@ -83,6 +83,9 @@ export class X01Engine {
     ) {
       throw new Error("Invalid match configuration");
     }
+    if (!Number.isInteger(firstStarterIndex) || firstStarterIndex < 0 || firstStarterIndex >= config.players.length) {
+      throw new Error("Invalid starting player");
+    }
 
     this.config = structuredClone(config);
     this.state = this.createInitialState();
@@ -104,9 +107,9 @@ export class X01Engine {
     return {
       config: structuredClone(this.config),
       players,
-      activePlayerIndex: 0,
-      legStarterIndex: 0,
-      currentVisit: createVisit(players[0]),
+      activePlayerIndex: this.firstStarterIndex,
+      legStarterIndex: this.firstStarterIndex,
+      currentVisit: createVisit(players[this.firstStarterIndex]),
       history: [],
       leg: 1,
       set: 1,

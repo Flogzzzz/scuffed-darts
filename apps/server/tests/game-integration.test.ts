@@ -7,7 +7,7 @@ import { gameRoutes } from "../src/routes/game-routes";
 import { autodartsRoutes } from "../src/routes/autodarts-routes";
 import { boardControlStatus, processBoardUpdate, requestBoardControl } from "../src/services/game-integration";
 import { getGameState, playBotStep, startGame } from "../src/services/game-service";
-import { chooseBotDart, type BotDefinition } from "../src/services/bot-player";
+import { chooseBotBullPosition, chooseBotDart, type BotDefinition } from "../src/services/bot-player";
 import { PlayerStore } from "../src/services/player-store";
 import { checkoutTargets } from "../src/services/random-checkout";
 
@@ -39,6 +39,65 @@ function boardThrows(...throws: BoardThrow[]) {
     total: throws.reduce((total, dart) => total + dart.score, 0),
   });
 }
+
+test("bull-off compares measured throws, resolves a tie and starts X01 with the winner", async (t) => {
+  const app = Fastify();
+  t.after(() => app.close());
+  await app.register(gameRoutes);
+  const post = (url: string, payload: object) => app.inject({ method: "POST", url, payload });
+  const read = async () => (await app.inject("/api/game/state?includeCheckouts=true")).json();
+  const started = await post("/api/game/start", { ...config(40), bullOff: true });
+  assert.equal(started.statusCode, 200);
+  const { matchId } = started.json();
+  assert.equal((await post("/api/game/throw", { segment: 20, multiplier: 2 })).statusCode, 400);
+  processBoardUpdate(empty);
+  const attempt = (x: number) => {
+    boardThrows({ ...single, position: { x, y: 0 } }, triple);
+    processBoardUpdate(takeoutFinished);
+  };
+  attempt(0.1);
+  assert.equal((await read()).bullOff.attempts[0].distance, 17);
+  attempt(0.104);
+  assert.equal((await read()).bullOff.round, 2);
+  attempt(0.08);
+  attempt(0.03);
+  const match = await read();
+  assert.equal(match.matchId, matchId);
+  assert.equal(match.bullOff.winnerIndex, 1);
+  assert.equal(match.activePlayerIndex, 1);
+  assert.equal(match.currentVisit.playerId, 1);
+  assert.deepEqual(match.history, []);
+  assert.equal(match.players[1].statistics.dartsThrown, 0);
+  processBoardUpdate(takeoutFinished);
+  boardThrows(double);
+  processBoardUpdate(takeoutFinished);
+  assert.equal((await read()).activePlayerIndex, 0);
+});
+
+test("bots simulate bull throws more tightly at higher averages and use the winning position", async (t) => {
+  const low = { id: "low", name: "Low", averageMin: 20, averageMax: 30 };
+  const high = { id: "high", name: "High", averageMin: 80, averageMax: 90 };
+  const radius = (bot: BotDefinition) => {
+    const point = chooseBotBullPosition(bot, () => 0.5);
+    return Math.hypot(point.x, point.y);
+  };
+  assert.ok(radius(high) < radius(low));
+  const app = Fastify();
+  t.after(() => app.close());
+  await app.register(gameRoutes, { bots: new Map([[high.id, high]]) });
+  const post = (url: string, payload: object) => app.inject({ method: "POST", url, payload });
+  const started = await post("/api/game/start", { ...config(), bullOff: true, botPlayerIds: [null, high.id] });
+  assert.equal(started.statusCode, 200);
+  const { matchId } = started.json();
+  assert.equal((await post("/api/game/bull/confirm", { matchId, visitIndex: 0, distance: 250 })).statusCode, 200);
+  assert.equal((await post("/api/game/bull/confirm", { matchId, visitIndex: 0, distance: 1 })).statusCode, 409);
+  playBotStep();
+  const match = (await app.inject("/api/game/state?includeCheckouts=true")).json();
+  assert.equal(match.bullOff.winnerIndex, 1);
+  assert.equal(match.activePlayerIndex, 1);
+  assert.ok(match.bullOff.attempts[1].distance < 250);
+  assert.equal(match.currentVisit.darts.length, 0);
+});
 
 test("board coordinates follow the dart and are removed when its scoring field is corrected", async (t) => {
   const app = Fastify();

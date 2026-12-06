@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { dartScore, type Dart, type X01State } from "@scuffed-darts/game-engine";
+import { dartScore, type Dart, type DartPosition, type X01State } from "@scuffed-darts/game-engine";
 
 const botDefinition = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
@@ -32,6 +32,14 @@ for (const multiplier of [1, 2, 3] as const) {
 targetsByScore.set(25, { segment: 25, multiplier: 1 });
 targetsByScore.set(50, { segment: 25, multiplier: 2 });
 const scoringTargets = [...targetsByScore.values()].sort((a, b) => dartScore(a) - dartScore(b));
+
+export function chooseBotBullPosition(bot: BotDefinition, random = Math.random): DartPosition {
+  const average = (bot.averageMin + bot.averageMax) / 2;
+  const spread = 0.48 / (1 + average / 35);
+  const radius = Math.min(1.17, spread * Math.sqrt(-2 * Math.log(Math.max(Number.EPSILON, 1 - random()))));
+  const angle = 2 * Math.PI * random();
+  return { x: radius * Math.cos(angle), y: radius * Math.sin(angle) };
+}
 
 export function chooseBotDart(
   state: X01State,

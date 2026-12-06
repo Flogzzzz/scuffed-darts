@@ -67,3 +67,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - In der Spielansicht belegt die Dartscheibe auf breiten Bildschirmen ein Drittel, das Scoring zwei Drittel. Der Autodarts-Adapter übernimmt gemessene Trefferpositionen. X01 zeigt die Heatmap im Match und speichert Positionen aus abgeschlossenen Matches für lokale Spielerprofile.
 - Bei der Dartkorrektur in der Spielansicht dient dieselbe Dartscheibe zur Auswahl des richtigen Felds. Die Korrektur wird direkt dort bestätigt.
 - Double-Out-Checkout-Vorschläge folgen zuerst der hinterlegten Tabelle. Bei weniger verfügbaren Darts greift die Engine auf kürzere gültige Wege zurück.
+- X01 bietet optionales Ausbullen vor dem Match. Für Menschen zählt die gemessene Distanz zur Bullmitte, für Bots eine Simulation mit kleinerer Streuung bei höherem Average. Die Ausbullwürfe bleiben ausserhalb der Matchstatistik.

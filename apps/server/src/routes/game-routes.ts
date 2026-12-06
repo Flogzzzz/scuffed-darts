@@ -34,6 +34,8 @@ import {
   stopCricket,
   getCricket,
   getBoardVisit,
+  getBullOff,
+  confirmBullThrow,
   endBoardVisit,
   editAlternateDart,
   getAlternateGame,
@@ -85,6 +87,7 @@ function dashboardState(state: NonNullable<ReturnType<typeof getGameState>>) {
     randomCheckout: getRandomCheckout(state),
     checkouts: isBotTurn(state) ? [] : getCheckoutRecommendations(),
     botPlayerIds: getBotPlayerIds(),
+    bullOff: getBullOff(),
     manualDartInVisit: hasManualDart(state),
   };
 }
@@ -214,15 +217,19 @@ export async function gameRoutes(
     });
   }
 
-  app.post<{ Body: X01Config & { localPlayerIds?: unknown; botPlayerIds?: unknown; replaceMatchId?: string } }>(
+  app.post<{ Body: X01Config & { localPlayerIds?: unknown; botPlayerIds?: unknown; replaceMatchId?: string; bullOff?: boolean } }>(
     "/api/game/start",
     async (request, reply) => {
       try {
-        const { localPlayerIds, botPlayerIds, replaceMatchId, ...config } = request.body;
+        const { localPlayerIds, botPlayerIds, replaceMatchId, bullOff, ...config } = request.body;
+        if (bullOff !== undefined && typeof bullOff !== "boolean") return reply.code(400).send({ error: "Ungültige Einstellung für Ausbullen." });
         if (getCricket()?.finished === false && replaceMatchId !== getMatchId()) {
           return reply.code(409).send({ error: "Ein Cricket-Match läuft bereits." });
         }
-        if (localPlayerIds === undefined && botPlayerIds === undefined) return gameStarted(startGame(config));
+        if (localPlayerIds === undefined && botPlayerIds === undefined) {
+          const state = startGame(config, undefined, [], bullOff);
+          return gameStarted(bullOff ? dashboardState(state) : state);
+        }
         const count = config.players?.length;
         if (!Array.isArray(config.players) || count < 1 || count > 4) {
           return reply.code(400).send({ error: "Wähle ein bis vier Spieler." });
@@ -253,8 +260,8 @@ export async function gameRoutes(
           if (!name) throw new Error("Das gewählte Spielerprofil wurde nicht gefunden.");
           return name;
         });
-        const state = startGame({ ...config, players }, store && selected.length ? { store, ids } : undefined, bots);
-        return gameStarted(botPlayerIds === undefined ? state : { ...state, matchId: getMatchId(), botPlayerIds: getBotPlayerIds() });
+        const state = startGame({ ...config, players }, store && selected.length ? { store, ids } : undefined, bots, bullOff);
+        return gameStarted(bullOff ? dashboardState(state) : botPlayerIds === undefined ? state : { ...state, matchId: getMatchId(), botPlayerIds: getBotPlayerIds() });
       } catch (error) {
         return reply.code(400).send({
           error: (error as Error).message,
@@ -262,6 +269,17 @@ export async function gameRoutes(
       }
     }
   );
+
+  app.post("/api/game/bull/confirm", async (request, reply) => {
+    const body = z.object({ matchId: z.uuid(), visitIndex: z.number().int().nonnegative(),
+      distance: z.number().min(0).max(250).nullable().optional() }).safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "Gib eine Distanz zwischen 0 und 250 mm ein oder wähle Miss." });
+    const { matchId, visitIndex, distance } = body.data;
+    if (!confirmBullThrow(matchId, visitIndex, distance)) {
+      return reply.code(409).send({ error: "Der Wurf ist nicht mehr aktuell oder die Distanz fehlt." });
+    }
+    return dashboardState(getGameState()!);
+  });
 
   app.get<{ Querystring: { includeCheckouts?: string } }>(
     "/api/game/state",
