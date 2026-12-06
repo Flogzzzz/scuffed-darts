@@ -69,4 +69,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Double-Out-Checkout-Vorschläge folgen zuerst der hinterlegten Tabelle. Bei weniger verfügbaren Darts greift die Engine auf kürzere gültige Wege zurück.
 - X01 bietet optionales Ausbullen vor dem Match. Für Menschen zählt die gemessene Distanz zur Bullmitte, für Bots eine Simulation mit kleinerer Streuung bei höherem Average. Die Ausbullwürfe bleiben ausserhalb der Matchstatistik.
 - Beim Ausbullen steht die Scheibe zwischen den Distanzen. Spieler können ihren ersten Dart anhand seiner Position auf der Scheibe korrigieren oder nachtragen. Der Board-Status und die Steuerung stehen über den X01-Spielaktionen.
-- Die X01-Steuerung bleibt beim Ausbullen und im laufenden Match am unteren Fensterrand erreichbar. Die Scheibenansicht passt sich an die Fensterhöhe an.
+- Die X01-Steuerung bleibt beim Ausbullen und im laufenden Match am unteren Fensterrand erreichbar. Beim Ausbullen nutzt die Scheibe den breiten Mittelbereich und bleibt durch Fensterhöhe und Spaltenbreite begrenzt.

@@ -948,13 +948,13 @@ small {
 
 .bull-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 4fr) minmax(0, 1fr);
   align-items: center;
   gap: clamp(8px, 2vw, 28px);
 }
 
 .bull-layout .game-board {
-  width: min(100%, 48svh, 480px);
+  width: min(100%, 96svh, 960px);
   justify-self: center;
   padding: 10px;
 }
