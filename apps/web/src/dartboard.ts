@@ -35,11 +35,16 @@ export function dartAtPoint(x: number, y: number): DartHit | null {
   return { segment, multiplier: 1 };
 }
 
+export function boardPointAtPointer(bounds: DOMRect, clientX: number, clientY: number) {
+  return {
+    x: ((clientX - bounds.left) / bounds.width * 2 - 1) * boardRadius,
+    y: ((clientY - bounds.top) / bounds.height * 2 - 1) * boardRadius,
+  };
+}
+
 export function dartAtBoardPointer(bounds: DOMRect, clientX: number, clientY: number) {
-  return dartAtPoint(
-    ((clientX - bounds.left) / bounds.width * 2 - 1) * boardRadius,
-    ((clientY - bounds.top) / bounds.height * 2 - 1) * boardRadius,
-  );
+  const { x, y } = boardPointAtPointer(bounds, clientX, clientY);
+  return dartAtPoint(x, y);
 }
 
 export function dartName(dart: DartHit) {

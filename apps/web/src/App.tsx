@@ -3,7 +3,7 @@ import { DartCorrectionEditor } from "./DartCorrectionEditor";
 import { DartCorrectionContext, type RenderCorrectionBoard } from "./dart-correction-context";
 import { DartFields } from "./DartFields";
 import { VisitDartboard } from "./VisitDartboard";
-import { BullOffView, type BullOffState } from "./BullOffView";
+import { BullOffView, type BullOffState, type BullThrowCorrection } from "./BullOffView";
 import { LiveMatchStatistics } from "./LiveMatchStatistics";
 import { BoardControls } from "./BoardControls";
 import { AroundTheCock, type AroundMode, type AroundState } from "./AroundTheCock";
@@ -433,11 +433,11 @@ function App() {
     else if (game?.matchId) editDart(game.matchId, game.history.length, index, dart);
   }
 
-  async function confirmBullThrow(matchId: string, visitIndex: number, distance?: number | null) {
+  async function confirmBullThrow(matchId: string, visitIndex: number, correction?: BullThrowCorrection) {
     const response = await fetch("/api/game/bull/confirm", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ matchId, visitIndex, distance }),
+      body: JSON.stringify({ matchId, visitIndex, ...correction }),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Der Wurf konnte nicht übernommen werden.");
@@ -1006,7 +1006,7 @@ function App() {
           {bullOff && game.matchId ? (
             <BullOffView key={`${game.matchId}:${bullOff.visitIndex}`} state={bullOff} players={game.players}
               botTurn={Boolean(game.botPlayerIds?.includes(bullOff.playerIndex))} apiConnected={apiConnected}
-              onConfirm={(distance) => confirmBullThrow(game.matchId!, bullOff.visitIndex, distance)} />
+              onConfirm={(correction) => confirmBullThrow(game.matchId!, bullOff.visitIndex, correction)} />
           ) : game.finished ? (
             <MatchSummary players={game.players} winnerId={game.winnerId} history={game.history} />
           ) : (
@@ -1065,7 +1065,6 @@ function App() {
               <section className="visit panel">
                 <div className="visit-heading">
                   <h3>Aktuelle Aufnahme</h3>
-                  <BoardControls apiConnected={apiConnected} />
                 </div>
 
                 <DartFields
@@ -1137,6 +1136,12 @@ function App() {
           {game.finished && renderCorrection?.()}
           {manualVisitEnd}
 
+          {!game.finished && (
+            <div className="x01-board-controls" aria-label="Board-Steuerung">
+              <span className={boardLight} role="status">● {boardLabel}</span>
+              <BoardControls apiConnected={apiConnected} />
+            </div>
+          )}
           <div className="actions">
             <button disabled={stoppingGame} onClick={() => setShowSetup(true)}>
               Neues Spiel

@@ -99,6 +99,26 @@ test("bots simulate bull throws more tightly at higher averages and use the winn
   assert.equal(match.currentVisit.darts.length, 0);
 });
 
+test("bull-off accepts a selected position for both an unrecognised and a corrected first dart", async (t) => {
+  const app = Fastify();
+  t.after(() => app.close());
+  await app.register(gameRoutes);
+  const post = (url: string, payload: object) => app.inject({ method: "POST", url, payload });
+  const start = await post("/api/game/start", { ...config(), bullOff: true });
+  const { matchId } = start.json();
+  const confirm = (visitIndex: number, position: { x: number; y: number }) =>
+    post("/api/game/bull/confirm", { matchId, visitIndex, position });
+  assert.equal((await confirm(0, { x: 2, y: 0 })).statusCode, 400);
+  assert.equal((await confirm(0, { x: 0.1, y: 0 })).json().bullOff.attempts[0].distance, 17);
+  processBoardUpdate(empty);
+  boardThrows({ ...single, position: { x: 0.3, y: 0 } });
+  const result = await confirm(1, { x: 0, y: -0.05 });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.json().bullOff.attempts[1].distance, 8.5);
+  assert.equal(result.json().activePlayerIndex, 1);
+  assert.deepEqual(result.json().currentVisit.darts, []);
+});
+
 test("board coordinates follow the dart and are removed when its scoring field is corrected", async (t) => {
   const app = Fastify();
   t.after(() => app.close());

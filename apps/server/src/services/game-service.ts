@@ -5,6 +5,7 @@ import {
   isValidDart,
   type X01Config,
   type Dart,
+  type DartPosition,
   type X01State,
 } from "@scuffed-darts/game-engine";
 import type { PlayerStore } from "./player-store";
@@ -206,9 +207,11 @@ function advanceBullOff() {
   return 0;
 }
 
-export function confirmBullThrow(expectedMatchId: string, visitIndex: number, distance?: number | null) {
+export function confirmBullThrow(expectedMatchId: string, visitIndex: number, distance?: number | null, position?: DartPosition) {
   if (!bullOff?.active || expectedMatchId !== matchId || bullOff.snapshot().visitIndex !== visitIndex ||
-    matchBots[bullOff.activePlayerIndex] || !bullOff.finishHuman(distance)) return false;
+    matchBots[bullOff.activePlayerIndex]) return false;
+  if (position) bullOff.finishPosition(position);
+  else if (!bullOff.finishHuman(distance)) return false;
   advanceBullOff();
   return true;
 }

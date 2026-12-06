@@ -272,10 +272,13 @@ export async function gameRoutes(
 
   app.post("/api/game/bull/confirm", async (request, reply) => {
     const body = z.object({ matchId: z.uuid(), visitIndex: z.number().int().nonnegative(),
-      distance: z.number().min(0).max(250).nullable().optional() }).safeParse(request.body);
-    if (!body.success) return reply.code(400).send({ error: "Gib eine Distanz zwischen 0 und 250 mm ein oder wähle Miss." });
-    const { matchId, visitIndex, distance } = body.data;
-    if (!confirmBullThrow(matchId, visitIndex, distance)) {
+      distance: z.number().min(0).max(250).nullable().optional(),
+      position: z.object({ x: z.number(), y: z.number() })
+        .refine(({ x, y }) => Math.hypot(x, y) <= 1.17).optional(),
+    }).refine(({ distance, position }) => distance === undefined || position === undefined).safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "Wähle einen Treffer auf der Scheibe, eine Distanz zwischen 0 und 250 mm oder Miss." });
+    const { matchId, visitIndex, distance, position } = body.data;
+    if (!confirmBullThrow(matchId, visitIndex, distance, position)) {
       return reply.code(409).send({ error: "Der Wurf ist nicht mehr aktuell oder die Distanz fehlt." });
     }
     return dashboardState(getGameState()!);

@@ -68,3 +68,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Bei der Dartkorrektur in der Spielansicht dient dieselbe Dartscheibe zur Auswahl des richtigen Felds. Die Korrektur wird direkt dort bestätigt.
 - Double-Out-Checkout-Vorschläge folgen zuerst der hinterlegten Tabelle. Bei weniger verfügbaren Darts greift die Engine auf kürzere gültige Wege zurück.
 - X01 bietet optionales Ausbullen vor dem Match. Für Menschen zählt die gemessene Distanz zur Bullmitte, für Bots eine Simulation mit kleinerer Streuung bei höherem Average. Die Ausbullwürfe bleiben ausserhalb der Matchstatistik.
+- Beim Ausbullen steht die Scheibe zwischen den Distanzen. Spieler können ihren ersten Dart anhand seiner Position auf der Scheibe korrigieren oder nachtragen. Der Board-Status und die Steuerung stehen über den X01-Spielaktionen.

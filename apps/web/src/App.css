@@ -940,6 +940,54 @@ small {
   margin: 40px 0;
 }
 
+.bull-off > header,
+.bull-actions,
+.x01-board-controls {
+  text-align: center;
+}
+
+.bull-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(8px, 2vw, 28px);
+}
+
+.bull-distances {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.bull-distances li {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.bull-actions,
+.x01-board-controls {
+  margin-top: 16px;
+}
+
+.bull-actions form {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.bull-actions .recent-visit-darts,
+.x01-board-controls .board-controls {
+  justify-content: center;
+}
+
+.x01-board-controls .board-controls {
+  margin-top: 8px;
+}
+
 .game-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
@@ -1261,6 +1309,15 @@ footer {
 }
 
 @media (max-width: 700px) {
+  .bull-layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bull-layout .game-board {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
   .game-layout {
     grid-template-columns: minmax(0, 1fr);
   }
