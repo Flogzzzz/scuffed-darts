@@ -705,11 +705,7 @@ small {
   gap: 8px;
 }
 
-.board-controls button {
-  padding: 8px 12px;
-}
-
-.board-controls span {
+.board-controls > span {
   font-size: 13px;
 }
 
@@ -1013,15 +1009,46 @@ small {
   margin-top: 6px;
 }
 
-.x01-match-toolbar button {
-  min-height: 36px;
-  padding: 6px 12px;
-  font-size: 0.875rem;
-}
-
 .x01-match-toolbar > p {
   margin: 6px 0 0;
   text-align: center;
+}
+
+button.icon-button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font-size: 21px;
+  line-height: 1;
+}
+
+.icon-button::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 6;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(200px, 50vw);
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.icon-button:hover::after,
+.icon-button:focus-visible::after {
+  visibility: visible;
 }
 
 .game-layout {

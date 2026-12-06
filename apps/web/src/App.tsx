@@ -6,6 +6,7 @@ import { VisitDartboard } from "./VisitDartboard";
 import { BullOffView, type BullOffState, type BullThrowCorrection } from "./BullOffView";
 import { LiveMatchStatistics } from "./LiveMatchStatistics";
 import { BoardControls } from "./BoardControls";
+import { IconButton } from "./IconButton";
 import { AroundTheCock, type AroundMode, type AroundState } from "./AroundTheCock";
 import { Cricket, type CricketState } from "./Cricket";
 import { PlayerTrainingStatistics } from "./PlayerTrainingStatistics";
@@ -1144,15 +1145,12 @@ function App() {
               </div>
             )}
             <div className="actions">
-              <button disabled={stoppingGame} onClick={() => setShowSetup(true)}>
-                Neues Spiel
-              </button>
+              <IconButton icon="+" label="Neues Spiel" disabled={stoppingGame} onClick={() => setShowSetup(true)} />
               {!game.finished && game.matchId && (
-                <button className="danger-button" type="button" disabled={!apiConnected || stoppingGame} onClick={() => {
+                <IconButton icon="×" label={stoppingGame ? "Wird beendet …" : "Spiel beenden"}
+                  className="danger-button" disabled={!apiConnected || stoppingGame} onClick={() => {
                   if (game.matchId) void stopGame(game.matchId);
-                }}>
-                  {stoppingGame ? "Wird beendet …" : "Spiel beenden"}
-                </button>
+                }} />
               )}
             </div>
             {stopGameError && <p className="offline" role="alert">{stopGameError}</p>}
