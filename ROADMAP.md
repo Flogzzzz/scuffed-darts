@@ -60,3 +60,7 @@
 - Server-Deployment.
 
 Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
+
+## Oberfläche
+
+- Das Layout nutzt die verfügbare Fensterbreite. Die laufende Aufnahme zeigt in allen Modi nummerierte Treffer auf einer Dartscheibe. Die Markierungen öffnen den gemeinsamen Darteditor. Ihre Position folgt dem erfassten Segment und Ring.

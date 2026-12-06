@@ -39,3 +39,63 @@ export function dartName(dart: DartHit) {
 export function sameDart(a: DartHit | null, b: DartHit) {
   return a?.segment === b.segment && a.multiplier === b.multiplier;
 }
+
+export function drawBoard(canvas: HTMLCanvasElement, selection: DartHit | null) {
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  const ctx = context;
+
+  const center = canvas.width / 2;
+  const scale = center / boardRadius;
+  ctx.setTransform(scale, 0, 0, scale, center, center);
+  ctx.clearRect(-boardRadius, -boardRadius, 2 * boardRadius, 2 * boardRadius);
+
+  function fill(color: string, selected = false) {
+    ctx.fillStyle = selected ? "#e9b44c" : color;
+    ctx.fill();
+    ctx.strokeStyle = "#171c23";
+    ctx.lineWidth = 0.85;
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  ctx.arc(0, 0, boardRadius - 3, 0, 2 * Math.PI);
+  fill("#161c25");
+
+  segmentOrder.forEach((segment, index) => {
+    const middle = index * sectorAngle - Math.PI / 2;
+    const start = middle - sectorAngle / 2;
+    const end = middle + sectorAngle / 2;
+    const single = index % 2 ? "#e9d6aa" : "#242830";
+    const ring = index % 2 ? "#13765c" : "#aa3442";
+    const bands = [
+      { inner: rings.singleBull, outer: rings.tripleInner, multiplier: 1, color: single },
+      { inner: rings.tripleInner, outer: rings.tripleOuter, multiplier: 3, color: ring },
+      { inner: rings.tripleOuter, outer: rings.doubleInner, multiplier: 1, color: single },
+      { inner: rings.doubleInner, outer: rings.doubleOuter, multiplier: 2, color: ring },
+    ];
+    for (const { inner, outer, multiplier, color } of bands) {
+      ctx.beginPath();
+      ctx.arc(0, 0, outer, start, end);
+      ctx.arc(0, 0, inner, end, start, true);
+      ctx.closePath();
+      fill(color, sameDart(selection, { segment, multiplier }));
+    }
+
+    const labelRadius = 185;
+    ctx.fillStyle = "#f1f5f9";
+    ctx.font = "600 15px system-ui";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(segment), Math.cos(middle) * labelRadius, Math.sin(middle) * labelRadius);
+  });
+
+  ctx.beginPath();
+  ctx.arc(0, 0, rings.singleBull, 0, 2 * Math.PI);
+  ctx.moveTo(rings.doubleBull, 0);
+  ctx.arc(0, 0, rings.doubleBull, 0, 2 * Math.PI, true);
+  fill("#13765c", sameDart(selection, { segment: 25, multiplier: 1 }));
+  ctx.beginPath();
+  ctx.arc(0, 0, rings.doubleBull, 0, 2 * Math.PI);
+  fill("#aa3442", sameDart(selection, { segment: 25, multiplier: 2 }));
+}

@@ -1,7 +1,5 @@
 .app {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 32px;
+  padding: clamp(16px, 2vw, 32px);
 }
 
 .header {
@@ -487,11 +485,6 @@ label.theme-option {
   --tile-image: url("/scuffed-statistics.jpg");
 }
 
-.training-session {
-  max-width: 900px;
-  margin-inline: auto;
-}
-
 .training-score {
   text-align: center;
 }
@@ -926,8 +919,53 @@ small {
 }
 
 .setup {
-  max-width: 800px;
-  margin: 40px auto;
+  margin: 40px 0;
+}
+
+.visit-throws {
+  display: grid;
+  grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(12px, 3vw, 36px);
+}
+
+.visit-dartboard {
+  position: relative;
+  width: min(100%, 380px);
+  margin-inline: auto;
+}
+
+.visit-dartboard canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.visit-dart-markers {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  gap: 2px;
+  transform: translate(-50%, -50%);
+}
+
+.visit-dart-markers > :is(button, span) {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0 4px;
+  border: 2px solid #171c23;
+  border-radius: 999px;
+  background: #fff1af;
+  color: #171c23;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.visit-dart-markers:focus-within,
+.visit-dart-markers:hover {
+  z-index: 2;
 }
 
 .setup h2 {
@@ -1186,6 +1224,10 @@ footer {
 }
 
 @media (max-width: 700px) {
+  .visit-throws {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .home-tiles {
     gap: 12px;
     grid-template-rows: minmax(200px, auto) repeat(2, minmax(130px, 1fr));
