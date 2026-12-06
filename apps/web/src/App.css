@@ -603,6 +603,7 @@ label.training-checkbox {
 
 .players {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
   gap: 20px;
 }
 
@@ -922,16 +923,20 @@ small {
   margin: 40px 0;
 }
 
-.visit-throws {
+.game-layout {
   display: grid;
-  grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(12px, 3vw, 36px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: clamp(12px, 2vw, 28px);
+}
+
+.game-scoring {
+  min-width: 0;
 }
 
 .visit-dartboard {
   position: relative;
-  width: min(100%, 380px);
+  width: 100%;
   margin-inline: auto;
 }
 
@@ -966,6 +971,21 @@ small {
 .visit-dart-markers:focus-within,
 .visit-dart-markers:hover {
   z-index: 2;
+}
+
+.hit-heatmap {
+  margin: 16px 0 0;
+}
+
+.hit-heatmap canvas {
+  display: block;
+  width: min(100%, 360px);
+  height: auto;
+  margin-block: 12px;
+}
+
+.live-match-statistics {
+  margin-top: 20px;
 }
 
 .setup h2 {
@@ -1224,7 +1244,7 @@ footer {
 }
 
 @media (max-width: 700px) {
-  .visit-throws {
+  .game-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 

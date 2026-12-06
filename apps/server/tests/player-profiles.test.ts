@@ -7,6 +7,7 @@ import test from "node:test";
 import Fastify from "fastify";
 import { gameRoutes } from "../src/routes/game-routes";
 import { PlayerStore } from "../src/services/player-store";
+import { X01Engine } from "@scuffed-darts/game-engine";
 
 test("local profiles retain completed match statistics across database reopen", async () => {
   const directory = mkdtempSync(fileURLToPath(new URL("../../../data/profile-test-", import.meta.url)));
@@ -129,6 +130,25 @@ test("profile details combine completed matches and reset only the selected play
   assert.equal((await post("/api/game/end-visit")).json().finished, true);
   assert.equal((await read()).matches, 1);
   assert.equal((await read()).hundredPlusVisits, 0);
+});
+
+test("player heatmaps group measured hits and reset with X01 statistics", (t) => {
+  const store = new PlayerStore(":memory:");
+  t.after(() => store.close());
+  const player = store.create("Alex");
+  assert.ok(player);
+  const game = new X01Engine({
+    startScore: 160, inMode: "single", outMode: "double",
+    players: ["Alex"], legsToWinSet: 1, setsToWinMatch: 1,
+  });
+  game.throwDart({ segment: 20, multiplier: 3, position: { x: 0.02, y: -0.61 } });
+  game.throwDart({ segment: 20, multiplier: 3, position: { x: 0.03, y: -0.62 } });
+  game.throwDart({ segment: 20, multiplier: 2 });
+  store.saveMatch("heatmap", [player.id], game.endVisit());
+  assert.deepEqual(JSON.parse(JSON.stringify(store.details(player.id)?.heatmap)), [
+    { x: 0.03125, y: -0.625, count: 2 },
+  ]);
+  assert.deepEqual(store.resetStatistics(player.id)?.heatmap, []);
 });
 
 test("a failed write leaves the final visit open for a retry", async () => {

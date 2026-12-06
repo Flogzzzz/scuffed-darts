@@ -180,6 +180,7 @@ export function processBoardUpdate(update: BoardUpdate) {
     const dart: Dart = {
       segment: boardThrow.segmentNumber,
       multiplier: boardThrow.multiplier as Dart["multiplier"],
+      ...(boardThrow.position && { position: boardThrow.position }),
     };
 
     if (isValidDart(dart)) {

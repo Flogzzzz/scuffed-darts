@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { BoardControls } from "./BoardControls";
 import { DartFields } from "./DartFields";
+import { VisitDartboard } from "./VisitDartboard";
 import type { DartHit } from "./dartboard";
 
 const targets = [20, 19, 18, 17, 16, 15, 25] as const;
@@ -50,7 +51,11 @@ export function Cricket({ state, profiles, apiConnected, onStart, onStop, onEdit
   }
 
   return (
-    <div className="training-session">
+    <div className={state && !state.finished ? "training-session game-layout" : "training-session"}>
+      {state && !state.finished && (
+        <div className="panel game-board"><VisitDartboard darts={state.darts} disabled={!apiConnected} onEdit={onEditDart} /></div>
+      )}
+      <div className="game-scoring">
       {state && (
         <section className="panel training-score">
           <h2>Cricket</h2>
@@ -142,6 +147,7 @@ export function Cricket({ state, profiles, apiConnected, onStart, onStop, onEdit
         </form>
       )}
       {error && <p className="offline" role="alert">{error}</p>}
+      </div>
     </div>
   );
 }

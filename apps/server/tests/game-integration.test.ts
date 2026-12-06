@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import Fastify from "fastify";
 import { dartScore, getCheckouts, isValidDart, type X01Config } from "@scuffed-darts/game-engine";
-import type { BoardThrow, BoardUpdate } from "../src/adapters/autodarts-poller";
+import { boardPosition, type BoardThrow, type BoardUpdate } from "../src/adapters/autodarts-poller";
 import { gameRoutes } from "../src/routes/game-routes";
 import { autodartsRoutes } from "../src/routes/autodarts-routes";
 import { boardControlStatus, processBoardUpdate, requestBoardControl } from "../src/services/game-integration";
@@ -39,6 +39,25 @@ function boardThrows(...throws: BoardThrow[]) {
     total: throws.reduce((total, dart) => total + dart.score, 0),
   });
 }
+
+test("board coordinates follow the dart and are removed when its scoring field is corrected", async (t) => {
+  const app = Fastify();
+  t.after(() => app.close());
+  await app.register(gameRoutes);
+  startGame(config());
+  processBoardUpdate(empty);
+  const position = boardPosition(0.02, 0.61);
+  assert.deepEqual(position, { x: 0.02, y: -0.61 });
+  assert.equal(boardPosition(Number.NaN, 0), undefined);
+  assert.equal(boardPosition(2, 0), undefined);
+  boardThrows({ ...triple, position });
+  assert.deepEqual(getGameState()?.currentVisit.darts[0].position, position);
+  const response = await app.inject({ method: "POST", url: "/api/game/correct", payload: {
+    index: 0, dart: { segment: 20, multiplier: 1 },
+  } });
+  assert.equal(response.statusCode, 200);
+  assert.equal(getGameState()?.currentVisit.darts[0].position, undefined);
+});
 
 test("Cricket shares the board, counts repeated hits and changes players on takeout", async (t) => {
   const app = Fastify();

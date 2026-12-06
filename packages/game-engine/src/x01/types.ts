@@ -3,9 +3,16 @@ export type OutMode = "single" | "double" | "master";
 
 export type Multiplier = 0 | 1 | 2 | 3;
 
+export interface DartPosition {
+  // Origin at the bull. The outer double has radius 1, with y pointing down.
+  x: number;
+  y: number;
+}
+
 export interface Dart {
   segment: number;
   multiplier: Multiplier;
+  position?: DartPosition;
 }
 
 export interface X01Config {

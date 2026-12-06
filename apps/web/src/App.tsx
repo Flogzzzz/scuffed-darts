@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { DartCorrectionEditor } from "./DartCorrectionEditor";
 import { DartFields } from "./DartFields";
+import { VisitDartboard } from "./VisitDartboard";
+import { LiveMatchStatistics } from "./LiveMatchStatistics";
 import { BoardControls } from "./BoardControls";
 import { AroundTheCock, type AroundMode, type AroundState } from "./AroundTheCock";
 import { Cricket, type CricketState } from "./Cricket";
@@ -975,16 +977,13 @@ function App() {
           {game.finished ? (
             <MatchSummary players={game.players} winnerId={game.winnerId} history={game.history} />
           ) : (
-            <>
-              <section
-                className="players"
-                style={{
-                  gridTemplateColumns: `repeat(${Math.min(
-                    game.players.length,
-                    2
-                  )}, minmax(0, 1fr))`,
-                }}
-              >
+            <div className="game-layout">
+              <div className="panel game-board">
+                <VisitDartboard darts={game.currentVisit.darts} disabled={!apiConnected || savingCorrection || endingManualVisit}
+                  onEdit={game.matchId && !botTurn ? editCurrentDart : undefined} />
+              </div>
+              <div className="game-scoring">
+              <section className="players">
                 {game.players.map((player, index) => {
                   const active = index === game.activePlayerIndex;
                   const { average, first9, checkoutPercentage } = scoringRates(player.statistics);
@@ -1075,8 +1074,11 @@ function App() {
                           : `${game.players[game.activePlayerIndex].name} ist am Zug`}
                 </div>
               </section>
-            </>
+              </div>
+            </div>
           )}
+
+          <LiveMatchStatistics key={game.matchId} players={game.players} history={game.history} currentVisit={game.finished ? undefined : game.currentVisit} />
 
           {lastHumanVisit && game.matchId && (
             <details className="panel recent-visit">

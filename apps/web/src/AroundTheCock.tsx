@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { BoardControls } from "./BoardControls";
 import { DartFields } from "./DartFields";
+import { VisitDartboard } from "./VisitDartboard";
 import type { DartHit } from "./dartboard";
 
 export type AroundMode = "single" | "multi";
@@ -93,7 +94,9 @@ export function AroundTheCock({ state, profiles, apiConnected, onStart, onStop, 
   }
 
   return (
-    <div className="training-session">
+    <div className="training-session game-layout">
+      <div className="panel game-board"><VisitDartboard darts={state.darts} disabled={!apiConnected} onEdit={onEditDart} /></div>
+      <div className="game-scoring">
       <section className="panel training-score">
         <h2>Around the Cock</h2>
         <dl className="training-details">
@@ -115,6 +118,7 @@ export function AroundTheCock({ state, profiles, apiConnected, onStart, onStop, 
       {error && <p className="offline" role="alert">{error}</p>}
       <div className="actions">
         <button type="button" disabled={!apiConnected || busy} onClick={() => void run(onStop)}>Training beenden</button>
+      </div>
       </div>
     </div>
   );

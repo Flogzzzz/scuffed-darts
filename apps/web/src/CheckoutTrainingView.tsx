@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { BoardControls } from "./BoardControls";
 import { DartFields } from "./DartFields";
+import { VisitDartboard } from "./VisitDartboard";
 import type { DartHit } from "./dartboard";
 
 export interface CheckoutVisit {
@@ -33,7 +34,9 @@ export function CheckoutTrainingView({
   apiConnected, busy, error, onStop, onEditDart,
 }: Props) {
   return (
-    <div className="training-session">
+    <div className="training-session game-layout">
+      <div className="panel game-board"><VisitDartboard darts={visit.darts} disabled={!apiConnected || busy} onEdit={onEditDart} /></div>
+      <div className="game-scoring">
       <section className="panel training-score" aria-labelledby="training-heading">
         <h2 id="training-heading">{title}</h2>
         <dl className="training-details">
@@ -62,6 +65,7 @@ export function CheckoutTrainingView({
       {error && <p className="offline" role="alert">{error}</p>}
       <div className="actions">
         <button type="button" disabled={!apiConnected || busy} onClick={onStop}>Training beenden</button>
+      </div>
       </div>
     </div>
   );

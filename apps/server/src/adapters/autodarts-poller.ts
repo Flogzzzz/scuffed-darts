@@ -1,10 +1,18 @@
 import { getAutodartsState } from "./autodarts";
+import type { DartPosition } from "@scuffed-darts/game-engine";
 
 export interface BoardThrow {
   segment: string;
   segmentNumber: number;
   multiplier: number;
   score: number;
+  position?: DartPosition;
+}
+
+export function boardPosition(x: number, y: number): DartPosition | undefined {
+  // Autodarts measures from the bull with positive y pointing towards 20.
+  if (!Number.isFinite(x) || !Number.isFinite(y) || Math.hypot(x, y) > 1.18) return undefined;
+  return { x, y: -y };
 }
 
 export interface BoardUpdate {
@@ -28,11 +36,13 @@ export function startAutodartsPolling(
 
       const throws = state.throws.map((dart) => {
         const miss = dart.failed || dart.bouncer;
+        const position = miss ? undefined : boardPosition(dart.coordsX, dart.coordsY);
 
         return {
           segment: miss ? "MISS" : dart.segmentName,
           segmentNumber: miss ? 0 : dart.segmentNumber,
           multiplier: miss ? 0 : dart.multiplier,
+          ...(position && { position }),
           score: miss
             ? 0
             : dart.segmentNumber * dart.multiplier,

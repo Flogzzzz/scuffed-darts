@@ -99,7 +99,7 @@ export class PlayerStore {
   }
 
   details(id: string) {
-    return this.database.prepare(`
+    const statistics = this.database.prepare(`
       SELECT ${summaryFields},
         COALESCE(SUM(json_extract(r.statistics, '$.dartsThrown')), 0) AS dartsThrown,
         COALESCE(SUM(json_extract(r.statistics, '$.pointsScored')), 0) AS pointsScored,
@@ -117,6 +117,16 @@ export class PlayerStore {
       WHERE p.id = ?
       GROUP BY p.id
     `).get(id);
+    if (!statistics) return undefined;
+    const heatmap = this.database.prepare(`
+      SELECT ROUND(json_extract(point.value, '$.x') * 32) / 32.0 AS x,
+        ROUND(json_extract(point.value, '$.y') * 32) / 32.0 AS y,
+        COUNT(*) AS count
+      FROM player_match_results result, json_each(result.statistics, '$.hitPositions') point
+      WHERE result.player_id = ?
+      GROUP BY x, y
+    `).all(id);
+    return Object.assign(statistics, { heatmap });
   }
 
   resetStatistics(id: string) {
@@ -157,10 +167,10 @@ export class PlayerStore {
         state.players.forEach((player, index) => {
           const profile = playerIds[index];
           if (profile) {
-            const hundredPlusVisits = state.history.filter(
-              (visit) => visit.playerId === player.id && visit.total >= 100
-            ).length;
-            const statistics = JSON.stringify({ ...player.statistics, hundredPlusVisits });
+            const visits = state.history.filter((visit) => visit.playerId === player.id);
+            const hundredPlusVisits = visits.filter((visit) => visit.total >= 100).length;
+            const hitPositions = visits.flatMap((visit) => visit.darts.flatMap((dart) => dart.position ? [dart.position] : []));
+            const statistics = JSON.stringify({ ...player.statistics, hundredPlusVisits, hitPositions });
             insert.run(matchId, profile, Number(player.id === state.winnerId), statistics, profile, matchId);
           }
         });

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DartHeatmap, type HeatPoint } from "./DartHeatmap";
 
 interface Statistics {
   id: string;
@@ -19,6 +20,7 @@ interface Statistics {
   highestVisit: number;
   hundredPlusVisits: number | null;
   hundredPlusMatches: number;
+  heatmap: HeatPoint[];
 }
 
 interface Props {
@@ -104,6 +106,7 @@ export function PlayerStatistics({ playerId, onBack, onReset }: Props) {
               100+-Aufnahmen sind für {stats.hundredPlusMatches} von {stats.matches} Matches erfasst.
             </p>
           )}
+          <DartHeatmap points={stats.heatmap ?? []} />
           {notice && <p className="online" role="status">{notice}</p>}
           {confirmation === 0 ? (
             <button
