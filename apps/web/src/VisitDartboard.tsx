@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
-import { boardRadius, dartName, drawBoard, rings, sameDart, sectorAngle, segmentOrder, type DartHit } from "./dartboard";
+import { useContext, useEffect, useRef } from "react";
+import { DartCorrectionContext } from "./dart-correction-context";
+import { boardRadius, dartAtBoardPointer, dartName, drawBoard, rings, sameDart, sectorAngle, segmentOrder, type DartHit } from "./dartboard";
 
 function markerPosition(dart: DartHit) {
   if (dart.position) return { x: dart.position.x * rings.doubleOuter, y: dart.position.y * rings.doubleOuter };
@@ -20,10 +21,26 @@ interface Props {
 }
 
 export function VisitDartboard({ darts, disabled, onEdit }: Props) {
+  const renderCorrection = useContext(DartCorrectionContext);
+  return renderCorrection
+    ? renderCorrection((selection, onSelect) => <BoardDisplay darts={darts} disabled={disabled} selection={selection} onSelect={onSelect} />)
+    : <BoardDisplay darts={darts} disabled={disabled} onEdit={onEdit} />;
+}
+
+function BoardDisplay({ darts, disabled, onEdit, selection = null, onSelect }: Props & {
+  selection?: DartHit | null;
+  onSelect?: (dart: DartHit) => void;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const selecting = Boolean(onSelect);
   useEffect(() => {
-    if (canvas.current) drawBoard(canvas.current, null);
-  }, []);
+    if (canvas.current) drawBoard(canvas.current, selection);
+  }, [selection]);
+  useEffect(() => {
+    if (selecting && window.matchMedia("(max-width: 700px)").matches) {
+      canvas.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [selecting]);
 
   const markers: { dart: DartHit; indices: number[] }[] = [];
   darts.forEach((dart, index) => {
@@ -35,8 +52,13 @@ export function VisitDartboard({ darts, disabled, onEdit }: Props) {
   const bothBulls = markers.filter(({ dart }) => dart.segment === 25 && !dart.position).length === 2;
 
   return (
-    <div className="visit-dartboard" role="group" aria-label="Treffer auf der Dartscheibe">
-      <canvas ref={canvas} width={808} height={808} aria-hidden="true" />
+    <div className={selecting ? "visit-dartboard selecting" : "visit-dartboard"} role="group" aria-label="Treffer auf der Dartscheibe">
+      <canvas ref={canvas} width={808} height={808} role={selecting ? "img" : undefined}
+        aria-hidden={!selecting} aria-label={selecting ? "Dartscheibe zur Trefferauswahl" : undefined}
+        onClick={onSelect && ((event) => {
+          const hit = dartAtBoardPointer(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
+          if (hit && !disabled) onSelect(hit);
+        })} />
       {markers.map(({ dart, indices }) => {
         const { x, y } = markerPosition(dart);
         return (

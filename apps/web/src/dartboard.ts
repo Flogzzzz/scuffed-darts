@@ -35,6 +35,13 @@ export function dartAtPoint(x: number, y: number): DartHit | null {
   return { segment, multiplier: 1 };
 }
 
+export function dartAtBoardPointer(bounds: DOMRect, clientX: number, clientY: number) {
+  return dartAtPoint(
+    ((clientX - bounds.left) / bounds.width * 2 - 1) * boardRadius,
+    ((clientY - bounds.top) / bounds.height * 2 - 1) * boardRadius,
+  );
+}
+
 export function dartName(dart: DartHit) {
   if (dart.multiplier === 0) return "MISS";
   if (dart.segment === 25) return dart.multiplier === 2 ? "DB" : "SB";

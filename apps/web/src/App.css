@@ -766,6 +766,23 @@ small {
   margin-inline: auto;
 }
 
+.dart-correction-inline {
+  max-width: none;
+}
+
+.dart-correction-inline .visit-dartboard {
+  margin-bottom: 12px;
+}
+
+.visit-dartboard.selecting canvas {
+  cursor: crosshair;
+}
+
+.visit-dartboard.selecting .visit-dart-markers {
+  pointer-events: none;
+  opacity: 0.5;
+}
+
 .correction-values {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

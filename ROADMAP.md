@@ -65,3 +65,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 
 - Das Layout nutzt die verfügbare Fensterbreite. Die laufende Aufnahme zeigt in allen Modi nummerierte Treffer auf einer Dartscheibe. Die Markierungen öffnen den gemeinsamen Darteditor. Ihre Position folgt dem erfassten Segment und Ring.
 - In der Spielansicht belegt die Dartscheibe auf breiten Bildschirmen ein Drittel, das Scoring zwei Drittel. Der Autodarts-Adapter übernimmt gemessene Trefferpositionen. X01 zeigt die Heatmap im Match und speichert Positionen aus abgeschlossenen Matches für lokale Spielerprofile.
+- Bei der Dartkorrektur in der Spielansicht dient dieselbe Dartscheibe zur Auswahl des richtigen Felds. Die Korrektur wird direkt dort bestätigt.

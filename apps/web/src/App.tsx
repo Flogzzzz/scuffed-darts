@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DartCorrectionEditor } from "./DartCorrectionEditor";
+import { DartCorrectionContext, type RenderCorrectionBoard } from "./dart-correction-context";
 import { DartFields } from "./DartFields";
 import { VisitDartboard } from "./VisitDartboard";
 import { LiveMatchStatistics } from "./LiveMatchStatistics";
@@ -533,7 +534,7 @@ function App() {
     }
   }
   const alternate = cricket ?? around;
-  const correctionEditor = dartCorrection && dartCorrection.matchId === (alternate?.matchId ?? game?.matchId) && (
+  const renderCorrection = dartCorrection && dartCorrection.matchId === (alternate?.matchId ?? game?.matchId) ? (renderBoard?: RenderCorrectionBoard) => (
     <DartCorrectionEditor
       key={`${dartCorrection.visitIndex}:${dartCorrection.dartIndex}`}
       dartIndex={dartCorrection.dartIndex}
@@ -541,10 +542,11 @@ function App() {
       canSave={apiConnected}
       saving={savingCorrection}
       error={correctionError}
+      renderBoard={renderBoard}
       onConfirm={(dart) => void saveDartCorrection(dartCorrection, dart)}
       onCancel={() => setDartCorrection(null)}
     />
-  );
+  ) : null;
   const currentMatchId = alternate?.matchId ?? game?.matchId;
   const currentVisitIndex = alternate?.visitIndex ?? game?.history.length ?? 0;
   const manualCompletion = alternate
@@ -565,6 +567,7 @@ function App() {
   );
 
   return (
+    <DartCorrectionContext.Provider value={renderCorrection}>
     <main className="app">
       <header className="header">
         <div>
@@ -674,7 +677,6 @@ function App() {
 
       {screen === "cricket" && <>
         <Cricket state={cricket} profiles={localPlayers} apiConnected={apiConnected} onStart={startCricket} onStop={stopCricket} onEditDart={editCurrentDart} />
-        {cricket && correctionEditor}
         {cricket && manualVisitEnd}
       </>}
 
@@ -687,7 +689,6 @@ function App() {
           onStop={stopAround}
           onEditDart={editCurrentDart}
         />
-        {around && correctionEditor}
         {around && manualVisitEnd}
         </>
       )}
@@ -705,7 +706,6 @@ function App() {
             onStop={() => stopCheckoutTraining("121")}
             onEditDart={editCurrentDart}
           />
-          {game?.training && correctionEditor}
           {game?.training && manualVisitEnd}
         </>
       )}
@@ -724,7 +724,6 @@ function App() {
             onStop={() => stopCheckoutTraining("random-checkout")}
             onEditDart={editCurrentDart}
           />
-          {game?.randomCheckout && correctionEditor}
           {game?.randomCheckout && manualVisitEnd}
         </>
       )}
@@ -1101,7 +1100,7 @@ function App() {
             </details>
           )}
 
-          {correctionEditor}
+          {game.finished && renderCorrection?.()}
           {manualVisitEnd}
 
           <div className="actions">
@@ -1122,6 +1121,7 @@ function App() {
 
       <footer>SCUFFED DARTS · LOCAL DEVELOPMENT · v0.1.0</footer>
     </main>
+    </DartCorrectionContext.Provider>
   );
 }
 
