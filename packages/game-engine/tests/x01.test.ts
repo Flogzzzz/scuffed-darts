@@ -7,10 +7,12 @@ import {
 import {
   X01Engine,
   getCheckouts,
+  dartName,
   dartScore,
   isValidOut,
   type X01Config,
 } from "../src";
+import { doubleOutTable } from "../src/x01/double-out-table";
 
 function createGame(
   overrides: Partial<X01Config> = {}
@@ -340,5 +342,25 @@ describe("X01 Engine", () => {
     expect(
       getCheckouts(169, 3, "double")
     ).toHaveLength(0);
+  });
+
+  it("uses every table route as the first Double Out suggestion", () => {
+    for (const [remaining, expected] of Object.entries(doubleOutTable)) {
+      const [first] = getCheckouts(Number(remaining), 3, "double", 1);
+      expect(first?.map(dartName).join(" "), remaining).toBe(expected);
+    }
+  });
+
+  it("recommends the table route for the remaining score and available darts", () => {
+    const game = createGame({ startScore: 121 });
+    const first = () => game.getCheckoutRecommendations()[0]?.map(dartName);
+    expect(first()).toEqual(["T20", "T11", "D14"]);
+    game.throwDart({ segment: 20, multiplier: 3 });
+    expect(first()).toEqual(["SB", "D18"]);
+    expect(getCheckouts(50, 2, "double").slice(0, 2).map((path) => path.map(dartName)))
+      .toEqual([["S10", "D20"], ["DB"]]);
+    expect(getCheckouts(50, 1, "double")[0].map(dartName)).toEqual(["DB"]);
+    expect(getCheckouts(50, 2, "master")[0].map(dartName)).toEqual(["DB"]);
+    expect(getCheckouts(99, 2, "double")).toEqual([]);
   });
 });

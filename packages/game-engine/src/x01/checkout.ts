@@ -3,6 +3,7 @@ import type {
   OutMode,
   Multiplier,
 } from "./types";
+import { doubleOutTable } from "./double-out-table";
 
 export function dartScore(dart: Dart): number {
   return dart.segment * dart.multiplier;
@@ -158,6 +159,12 @@ export function getCheckouts(
       a.length - b.length ||
       preference(a) - preference(b)
   );
+
+  const preferredRoute = mode === "double" ? doubleOutTable[remaining] : undefined;
+  if (preferredRoute) {
+    const index = results.findIndex((path) => path.map(dartName).join(" ") === preferredRoute);
+    if (index > 0) results.unshift(...results.splice(index, 1));
+  }
 
   return results.slice(0, Math.max(0, limit));
 }
