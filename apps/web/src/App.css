@@ -953,6 +953,16 @@ small {
   gap: clamp(8px, 2vw, 28px);
 }
 
+.bull-layout .game-board {
+  width: min(100%, 48svh, 480px);
+  justify-self: center;
+  padding: 10px;
+}
+
+.game-layout .game-board .visit-dartboard {
+  max-width: 52svh;
+}
+
 .bull-distances {
   display: grid;
   gap: 12px;
@@ -968,8 +978,7 @@ small {
   text-align: center;
 }
 
-.bull-actions,
-.x01-board-controls {
+.bull-actions {
   margin-top: 16px;
 }
 
@@ -985,7 +994,34 @@ small {
 }
 
 .x01-board-controls .board-controls {
-  margin-top: 8px;
+  margin-top: 5px;
+}
+
+.x01-match-toolbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  margin-top: 16px;
+  padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+}
+
+.x01-match-toolbar .actions {
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.x01-match-toolbar button {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 0.875rem;
+}
+
+.x01-match-toolbar > p {
+  margin: 6px 0 0;
+  text-align: center;
 }
 
 .game-layout {

@@ -1136,25 +1136,27 @@ function App() {
           {game.finished && renderCorrection?.()}
           {manualVisitEnd}
 
-          {!game.finished && (
-            <div className="x01-board-controls" aria-label="Board-Steuerung">
-              <span className={boardLight} role="status">● {boardLabel}</span>
-              <BoardControls apiConnected={apiConnected} />
-            </div>
-          )}
-          <div className="actions">
-            <button disabled={stoppingGame} onClick={() => setShowSetup(true)}>
-              Neues Spiel
-            </button>
-            {!game.finished && game.matchId && (
-              <button className="danger-button" type="button" disabled={!apiConnected || stoppingGame} onClick={() => {
-                if (game.matchId) void stopGame(game.matchId);
-              }}>
-                {stoppingGame ? "Wird beendet …" : "Spiel beenden"}
-              </button>
+          <div className={game.finished ? undefined : "x01-match-toolbar"}>
+            {!game.finished && (
+              <div className="x01-board-controls" aria-label="Board-Steuerung">
+                <span className={boardLight} role="status">● {boardLabel}</span>
+                <BoardControls apiConnected={apiConnected} />
+              </div>
             )}
+            <div className="actions">
+              <button disabled={stoppingGame} onClick={() => setShowSetup(true)}>
+                Neues Spiel
+              </button>
+              {!game.finished && game.matchId && (
+                <button className="danger-button" type="button" disabled={!apiConnected || stoppingGame} onClick={() => {
+                  if (game.matchId) void stopGame(game.matchId);
+                }}>
+                  {stoppingGame ? "Wird beendet …" : "Spiel beenden"}
+                </button>
+              )}
+            </div>
+            {stopGameError && <p className="offline" role="alert">{stopGameError}</p>}
           </div>
-          {stopGameError && <p className="offline" role="alert">{stopGameError}</p>}
         </>
       )}
 
