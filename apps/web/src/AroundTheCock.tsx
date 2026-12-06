@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { BoardControls } from "./BoardControls";
 import { DartFields } from "./DartFields";
 import { VisitDartboard } from "./VisitDartboard";
 import type { DartHit } from "./dartboard";
@@ -110,7 +109,6 @@ export function AroundTheCock({ state, profiles, apiConnected, onStart, onStop, 
       <section className="visit panel">
         <div className="visit-heading">
           <h3>Aktuelle Aufnahme</h3>
-          <BoardControls apiConnected={apiConnected} />
         </div>
         <DartFields darts={state.darts} checkout={[]} completed={state.completed} disabled={!apiConnected} onEdit={onEditDart} />
         {state.completed && <p className="status">Bitte Darts entfernen</p>}

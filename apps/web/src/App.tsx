@@ -615,7 +615,10 @@ function App() {
               ● Backend {apiConnected ? "online" : "offline"}
             </div>
 
-            <div className={boardLight} role="status">● {boardLabel}</div>
+            <div className="header-board-tools">
+              <div className={boardLight} role="status">● {boardLabel}</div>
+              <BoardControls apiConnected={apiConnected} />
+            </div>
           </div>
           <ThemeSettings
             caller={caller}
@@ -1138,13 +1141,7 @@ function App() {
           {manualVisitEnd}
 
           <div className={game.finished ? undefined : "x01-match-toolbar"}>
-            {!game.finished && (
-              <div className="x01-board-controls" aria-label="Board-Steuerung">
-                <span className={boardLight} role="status">● {boardLabel}</span>
-                <BoardControls apiConnected={apiConnected} />
-              </div>
-            )}
-            <div className="actions">
+            <div className="actions x01-match-actions">
               <IconButton icon="+" label="Neues Spiel" disabled={stoppingGame} onClick={() => setShowSetup(true)} />
               {!game.finished && game.matchId && (
                 <IconButton icon="×" label={stoppingGame ? "Wird beendet …" : "Spiel beenden"}

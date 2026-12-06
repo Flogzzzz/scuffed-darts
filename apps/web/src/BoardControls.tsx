@@ -32,7 +32,7 @@ export function BoardControls({ apiConnected }: { apiConnected: boolean }) {
   }
 
   return (
-    <div className="board-controls">
+    <div className="board-controls" role="group" aria-label="Board-Steuerung">
       {actionControls.map((control) => (
         <IconButton key={control.action} icon={control.icon}
           label={busy === control.action ? `${actionLabels[control.action]} läuft …` : control.label}

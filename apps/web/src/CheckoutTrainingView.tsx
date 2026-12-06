@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { BoardControls } from "./BoardControls";
 import { DartFields } from "./DartFields";
 import { VisitDartboard } from "./VisitDartboard";
 import type { DartHit } from "./dartboard";
@@ -52,7 +51,6 @@ export function CheckoutTrainingView({
       <section className="visit panel">
         <div className="visit-heading">
           <h3>Aktuelle Aufnahme</h3>
-          <BoardControls apiConnected={apiConnected} />
         </div>
         <DartFields darts={visit.darts} checkout={checkout} completed={visit.completed} disabled={!apiConnected || busy} onEdit={onEditDart} />
         <div className="visit-total"><span>Aufnahmepunkte</span><strong>{visit.total}</strong></div>

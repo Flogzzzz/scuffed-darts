@@ -3,12 +3,16 @@
 }
 
 .header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 14px 24px;
-  padding-bottom: 24px;
+  padding: 8px 0 16px;
+  background: var(--background);
   border-bottom: 1px solid var(--border);
   margin-bottom: 24px;
 }
@@ -61,6 +65,18 @@
 
 .header-controls .settings-button {
   padding: 8px 14px;
+}
+
+.header-board-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.header-board-tools .icon-button::after {
+  top: calc(100% + 6px);
+  bottom: auto;
 }
 
 .online {
@@ -937,8 +953,7 @@ small {
 }
 
 .bull-off > header,
-.bull-actions,
-.x01-board-controls {
+.bull-actions {
   text-align: center;
 }
 
@@ -984,13 +999,8 @@ small {
   gap: 8px;
 }
 
-.bull-actions .recent-visit-darts,
-.x01-board-controls .board-controls {
+.bull-actions .recent-visit-darts {
   justify-content: center;
-}
-
-.x01-board-controls .board-controls {
-  margin-top: 5px;
 }
 
 .x01-match-toolbar {
@@ -1023,6 +1033,12 @@ button.icon-button {
   padding: 0;
   font-size: 21px;
   line-height: 1;
+}
+
+.x01-match-actions button.icon-button {
+  width: 46px;
+  height: 46px;
+  font-size: 26px;
 }
 
 .icon-button::after {
