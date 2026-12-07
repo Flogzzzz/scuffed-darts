@@ -1,15 +1,50 @@
 import type { DartPosition } from "./dartboard";
 
+function pixelDifference(before: ImageData, after: ImageData, x: number, y: number) {
+  const offset = (y * before.width + x) * 4;
+  return Math.abs(before.data[offset] - after.data[offset]) +
+    Math.abs(before.data[offset + 1] - after.data[offset + 1]) +
+    Math.abs(before.data[offset + 2] - after.data[offset + 2]);
+}
+
+function extendEndpoint(before: ImageData, after: ImageData, end: DartPosition, other: DartPosition): DartPosition {
+  const { width, height } = before;
+  const x = end.x * width;
+  const y = end.y * height;
+  const dx = x - other.x * width;
+  const dy = y - other.y * height;
+  const length = Math.hypot(dx, dy);
+  if (!length) return end;
+  const alongX = dx / length;
+  const alongY = dy / length;
+  let lastSupport = 0;
+  const maxExtension = Math.round(width * 0.085);
+
+  // A steel tip often has much less contrast than the shaft or flight.
+  // Follow the existing dart axis, tolerating only short gaps in the image.
+  for (let step = 1; step <= maxExtension && step - lastSupport <= 4; step++) {
+    const centerX = x + step * alongX;
+    const centerY = y + step * alongY;
+    let supported = false;
+    for (let side = -3; side <= 3; side++) {
+      const px = Math.round(centerX - side * alongY - 0.5);
+      const py = Math.round(centerY + side * alongX - 0.5);
+      if (px >= 0 && px < width && py >= 0 && py < height &&
+        pixelDifference(before, after, px, py) >= 60) supported = true;
+    }
+    if (supported) lastSupport = step;
+  }
+
+  return { x: (x + lastSupport * alongX) / width, y: (y + lastSupport * alongY) / height };
+}
+
 export function detectDartEndpoints(before: ImageData, after: ImageData): DartPosition[] {
   const { width, height } = before;
   if (after.width !== width || after.height !== height) return [];
   const mask = new Uint8Array(width * height);
   let changed = 0;
   for (let i = 0; i < mask.length; i++) {
-    const offset = i * 4;
-    const delta = Math.abs(before.data[offset] - after.data[offset]) +
-      Math.abs(before.data[offset + 1] - after.data[offset + 1]) +
-      Math.abs(before.data[offset + 2] - after.data[offset + 2]);
+    const delta = pixelDifference(before, after, i % width, Math.floor(i / width));
     if (delta >= 95) { mask[i] = 1; changed++; }
   }
   if (changed > mask.length * 0.09) return [];
@@ -71,8 +106,9 @@ export function detectDartEndpoints(before: ImageData, after: ImageData): DartPo
   };
   const ends = [projected.slice(0, edge), projected.slice(-edge)];
   if (widthAt(projected[0].along) > widthAt(projected.at(-1)!.along)) ends.reverse();
-  return ends.map((pixels) => ({
+  const endpoints = ends.map((pixels) => ({
     x: pixels.reduce((sum, point) => sum + point.x + 0.5, 0) / (pixels.length * width),
     y: pixels.reduce((sum, point) => sum + point.y + 0.5, 0) / (pixels.length * height),
   }));
+  return endpoints.map((endpoint, index) => extendEndpoint(before, after, endpoint, endpoints[1 - index]));
 }

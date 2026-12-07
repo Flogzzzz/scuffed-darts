@@ -87,3 +87,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Der Offline-Kameratest sucht in zwei aufgenommenen Bildern nach einem neuen Dart und zeigt mögliche Endpunkte zur Bestätigung.
 - Die Offline-Kalibrierung berücksichtigt vier zusätzliche Triple-Referenzpunkte. Bei der Spitzensuche wird das schmalere Ende zuerst angezeigt.
 - Der Offline-Kameratest kann lokal markierte Diagnosebeispiele mit Bilddifferenzen, Kandidaten und Kontrollklick exportieren.
+- Die Offline-Spitzensuche verfolgt die Dartachse auch in schwächer sichtbaren Bereichen.
