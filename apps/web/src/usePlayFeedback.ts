@@ -7,18 +7,18 @@ export function usePlayFeedback(id: string | undefined, darts: number, visitInde
 
   useEffect(() => {
     const unlock = () => void unlockCaller().catch(() => undefined);
-    window.addEventListener("pointerdown", unlock);
-    window.addEventListener("keydown", unlock);
+    window.addEventListener("click", unlock, true);
+    window.addEventListener("keydown", unlock, true);
     return () => {
-      window.removeEventListener("pointerdown", unlock);
-      window.removeEventListener("keydown", unlock);
+      window.removeEventListener("click", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
     };
   }, []);
 
   useEffect(() => {
     const before = previous.current;
     previous.current = { id, darts, visitIndex, score };
-    if (id && before?.id === id && darts > before.darts) playDartFeedback(darts - before.darts);
+    if (id && before?.id === id && darts > before.darts) void playDartFeedback(darts - before.darts);
     if (id && before?.id === id && score !== undefined && score >= 100 &&
       (before.visitIndex !== visitIndex || (before.score ?? 0) < 100)) {
       setFlash({ id, key: `${id}:${visitIndex}`, score });

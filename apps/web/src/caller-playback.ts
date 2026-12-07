@@ -8,23 +8,33 @@ function createDartImpact(audio: AudioContext) {
   const rate = audio.sampleRate;
   const buffer = audio.createBuffer(1, Math.ceil(rate * 0.075), rate);
   const samples = buffer.getChannelData(0);
-  const damping = 1 - Math.exp(-2 * Math.PI * 900 / rate);
+  const damping = 1 - Math.exp(-2 * Math.PI * 1500 / rate);
   let filteredNoise = 0;
+  let peak = 0;
 
   for (let index = 0; index < samples.length; index++) {
     const time = index / rate;
     filteredNoise += damping * (2 * Math.random() - 1 - filteredNoise);
-    const contact = 0.3 * filteredNoise * Math.exp(-time / 0.006);
+    const contact = 0.38 * filteredNoise * Math.exp(-time / 0.008);
     const board = 0.19 * Math.sin(2 * Math.PI * 135 * time) * Math.exp(-time / 0.012)
-      + 0.07 * Math.sin(2 * Math.PI * 275 * time) * Math.exp(-time / 0.008);
+      + 0.12 * Math.sin(2 * Math.PI * 275 * time) * Math.exp(-time / 0.013);
     const attack = Math.min(1, time / 0.001);
     const tail = Math.min(1, (samples.length - index - 1) / (rate * 0.005));
     samples[index] = (contact + board) * attack * tail;
+    peak = Math.max(peak, Math.abs(samples[index]));
   }
+  const level = 0.68 / peak;
+  for (let index = 0; index < samples.length; index++) samples[index] *= level;
   return buffer;
 }
 
-export function playDartFeedback(count: number) {
+export async function playDartFeedback(count: number) {
+  if (context && context.state !== "running") {
+    const receivedAt = performance.now();
+    await context.resume().catch(() => undefined);
+    // Don't play buffered impacts long after a browser unlocks audio.
+    if (performance.now() - receivedAt > 250) return;
+  }
   if (context?.state !== "running") return;
   dartImpact ??= createDartImpact(context);
   for (let index = 0; index < Math.min(count, 3); index++) {

@@ -76,3 +76,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Einstellungsreiter sowie Board-Status und Board-Tasten sind jeweils in einer Zeile angeordnet. Die Hauptmenü-Kacheln füllen den verfügbaren Platz in der Höhe.
 - Eine eingefasste Reiterleiste trennt die Einstellungskategorien optisch vom Inhalt und markiert die aktive Kategorie.
 - Der Wurfton verwendet einen kurzen, dumpfen Einschlag mit trockenem Anschlag.
+- Der dumpfe Wurfton ist auf einen hörbaren Pegel normiert und versucht, eine unterbrochene Browser-Tonausgabe wieder aufzunehmen.
