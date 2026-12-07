@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { dartAtPoint, dartName, rings, type DartHit, type DartPosition } from "./dartboard";
 import { detectDartEndpoints } from "./offline-detection";
-import { calibrateCamera, calibrationLandmarks as landmarks } from "./offline-calibration";
+import { calibrateCamera, wireLandmarks as landmarks } from "./offline-calibration";
 import { VisitDartboard } from "./VisitDartboard";
 import { OfflineCameraPairTest } from "./OfflineCameraPairTest";
 import { calibrationKey, captureCameraFrame, differenceImage, readCalibration } from "./offline-camera-tools";
@@ -31,7 +31,11 @@ export function OfflineCameraTest() {
   );
 }
 
-function SingleCameraTest() {
+export function OfflineCameraCalibration() {
+  return <SingleCameraTest calibrationOnly />;
+}
+
+function SingleCameraTest({ calibrationOnly = false }: { calibrationOnly?: boolean }) {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deviceId, setDeviceId] = useState("");
   const [active, setActive] = useState(false);
@@ -190,11 +194,8 @@ function SingleCameraTest() {
   }
 
   const nextLandmark = landmarks[points.length];
-  const calibrationPrompt = nextLandmark && `Punkt ${points.length + 1}/${landmarks.length}. ${
-    nextLandmark.target === "bull" ? "Klicke genau in die Mitte des Bulls."
-      : `Klicke auf die Mitte von ${nextLandmark.field} ${nextLandmark.target === "double"
-        ? "direkt am ?usseren Draht des Doppelrings" : "mittig zwischen den beiden Dr?hten des Triple-Rings"}.`
-  }`;
+  const calibrationPrompt = nextLandmark &&
+    `Punkt ${points.length + 1}/${landmarks.length}. Klicke auf die Kreuzung zwischen ${nextLandmark.fields.join(" und ")} am ${nextLandmark.ring}.`;
 
   function selectPoint(point: DartPosition, candidateNumber?: number) {
     if (collecting && points.length < landmarks.length) {
@@ -226,7 +227,7 @@ function SingleCameraTest() {
 
   return (
     <section className="panel">
-      <h2>Offline-Kameratest</h2>
+      <h2>{calibrationOnly ? "Offline-Kalibrierung" : "Offline-Kameratest"}</h2>
       <p>Schliesse Autodarts, damit der Browser die USB-Kameras öffnen kann. Bild und Auswertung bleiben auf diesem Rechner.</p>
       <div className="setup-grid">
         <label>
@@ -252,7 +253,7 @@ function SingleCameraTest() {
           ? calibrationPrompt
           : project ? "Klicke im Kamerabild auf eine Dartspitze oder ein Segment, um die lokale Wertung zu pr?fen."
             : "Die Kalibrierpunkte liegen ung?nstig. Kalibriere erneut."}</p>
-        {!collecting && project && <p>Aktive Kalibrierung mit {points.length} Punkten.</p>}
+        {!collecting && project && <p>{points.length === landmarks.length ? "Drahtkalibrierung" : "Bisherige Kalibrierung"} mit {points.length} Punkten aktiv.</p>}
         <div className="setup-grid">
           <div className="offline-camera-frame">
           <video autoPlay muted playsInline ref={video} className="offline-camera-preview"
@@ -260,6 +261,10 @@ function SingleCameraTest() {
               const bounds = event.currentTarget.getBoundingClientRect();
               selectPoint({ x: (event.clientX - bounds.left) / bounds.width, y: (event.clientY - bounds.top) / bounds.height });
             }} />
+            {collecting && points.map((point, index) => (
+              <span className="offline-calibration-point" key={index} aria-hidden="true"
+                style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}>{index + 1}</span>
+            ))}
             {candidates.map((candidate, index) => (
               <button key={index} type="button" className="offline-tip-candidate"
                 aria-label={`Kandidat ${index + 1} als Dartspitze wählen`}
@@ -269,15 +274,13 @@ function SingleCameraTest() {
             ))}
           </div>
           <div>
-            <VisitDartboard darts={hit ? [hit] : []} camera={false} disabled />
+            <VisitDartboard darts={collecting && nextLandmark ? [{ segment: nextLandmark.fields[0], multiplier: 1, position: nextLandmark.position }] : hit ? [hit] : []} camera={false} disabled />
             {hit && <p role="status"><strong>{dartName(hit)}</strong> · {hit.segment * hit.multiplier} Punkte</p>}
           </div>
         </div>
         <div className="recent-visit-darts">
-          {!collecting && project && points.length < landmarks.length && (
-            <button type="button" onClick={() => { setCollecting(true); setHit(null); setNotice(""); resetDetection(); }}>
-              Kalibrierung erg?nzen
-            </button>
+          {collecting && points.length > 0 && (
+            <button type="button" onClick={() => setPoints((previous) => previous.slice(0, -1))}>Letzten Punkt zur?cknehmen</button>
           )}
           {collecting && (
             <button type="button" onClick={() => {
@@ -286,10 +289,11 @@ function SingleCameraTest() {
               setNotice("");
             }}>Kalibrierung abbrechen</button>
           )}
-          <button type="button" onClick={() => { setPoints([]); setCollecting(true); setHit(null); setNotice(""); resetDetection(); }}>Neu kalibrieren</button>
-          <button type="button" disabled={!project} onClick={() => prepareDetection()}>Vergleichsbild speichern</button>
-          <button type="button" disabled={!hasBaseline} onClick={detect}>Dart suchen</button>
+          <button type="button" onClick={() => { setPoints([]); setCollecting(true); setHit(null); setNotice(""); resetDetection(); }}>Drahtkalibrierung starten</button>
+          {!calibrationOnly && <button type="button" disabled={!project} onClick={() => prepareDetection()}>Vergleichsbild speichern</button>}
+          {!calibrationOnly && <button type="button" disabled={!hasBaseline} onClick={detect}>Dart suchen</button>}
         </div>
+        {!calibrationOnly && <>
         {detectionStatus && <p role="status">{detectionStatus}</p>}
         <p>Speichere nach der Dartentnahme ein neues Vergleichsbild.</p>
         {selectedCandidate && !rejected && (
@@ -315,6 +319,7 @@ function SingleCameraTest() {
         <div className="recent-visit-darts">
           <button type="button" disabled={!examples.length} onClick={downloadExamples}>Diagnose herunterladen ({examples.length}/100)</button>
         </div>
+        </>}
       </div>
     </section>
   );

@@ -1782,3 +1782,15 @@ button.offline-review-candidate[aria-pressed="true"]::before {
   text-shadow: 0 0 3px black, 0 0 4px black;
   pointer-events: none;
 }
+
+.offline-calibration-point {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0 3px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: white;
+  background: #111;
+  font-size: 11px;
+  pointer-events: none;
+}

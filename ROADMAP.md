@@ -94,3 +94,5 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Nahe beieinanderliegende Marker mit demselben Trefferfeld ergeben im Zwei-Kamera-Test einen gemeinsamen Vorschlag. Die manuelle Bewertung und der automatische Vorschlag stehen zusammen im Export. Eine optionale dritte Kamera liefert eine zus?tzliche Perspektive und kann mit jeder der beiden anderen einen Vorschlag st?tzen. Im Standbild lassen sich Kandidaten best?tigen oder echte Spitzen manuell markieren. Der Export speichert daf?r Bildkoordinaten, Projektion und Feld.
 
 Die Offline-Kalibrierung kann je Kamera von vier oder acht gespeicherten Punkten auf 17 erweitert werden. Zus?tzliche Punkte verteilen sich ?ber Bull, Doppel- und Triple-Ring.
+
+Die Kachel Offline-Kalibrierung f?hrt jede USB-Kamera durch 16 Drahtkreuzungen am ?usseren Doppelring und inneren Triple-Ring. Die Kalibrierung l?uft lokal im Browser. Beide Kameratests lesen dieselbe gespeicherte Projektion pro Ger?t. Bestehende Kalibrierungen bleiben bis zur erfolgreichen Neukalibrierung nutzbar.

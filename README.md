@@ -24,6 +24,12 @@ Das Skript lädt Node.js und pnpm in `.toolchain` und installiert die Projektabh
 
 Mit [Stop-Scuffed-Darts.cmd](Stop-Scuffed-Darts.cmd) beendest du Frontend und Backend. **Autodarts-Stopp** in der App steuert separat die Treffererkennung.
 
+## Offline-Kalibrierung
+
+Hole den Branch `offline-scuffed-darts` und installiere die Abh?ngigkeiten einmal mit Internetverbindung. Starte danach die lokal installierte App und ?ffne **Offline-Kalibrierung** im Hauptmen?. F?r die Kalibrierung gen?gt localhost. Gib dem Browser Zugriff auf die USB-Kamera und schliesse den Autodarts Board Manager, falls er die Kamera belegt.
+
+?ffne jede Kamera einzeln. Klicke die 16 angezeigten Drahtkreuzungen am Doppel- und Triple-Ring an. Der Referenzpunkt auf der gezeichneten Scheibe zeigt dir die Stelle. Die App speichert die Kalibrierung nach dem letzten Punkt in diesem Browser. ?ffne danach **Offline-Kameratest**, um sie mit Einzelkamera oder Kameravergleich zu pr?fen.
+
 ## Spielmodi
 
 | Modus | Spiel und Einstellungen |
