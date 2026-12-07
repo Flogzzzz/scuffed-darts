@@ -252,14 +252,22 @@
 .statistics-modes.settings-sections {
   flex-wrap: nowrap;
   overflow-x: auto;
-  margin-bottom: 16px;
-  padding: 3px;
+  margin-bottom: 20px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 12px;
+  background: var(--background);
 }
 
 .settings-sections > button {
   flex: 1 0 auto;
   white-space: nowrap;
   padding-inline: 12px;
+}
+
+.settings-sections > button[aria-pressed="true"] {
+  box-shadow: inset 0 -3px var(--accent);
 }
 
 .caller-dialog {
