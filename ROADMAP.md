@@ -90,3 +90,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Die Offline-Spitzensuche verfolgt die Dartachse auch in schwächer sichtbaren Bereichen.
 - Der Offline-Diagnoseexport speichert auch korrekt bestätigte und abgelehnte Kandidaten sowie Versuche ohne Fund.
 - Nach einer gespeicherten Offline-Bewertung dient das letzte Bild automatisch als Vergleich für den nächsten Dart.
+- Der Offline-Kameratest vergleicht denselben Wurf aus zwei USB-Kameras und exportiert ihre gemeinsamen Ergebnisse.
