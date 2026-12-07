@@ -1,3 +1,4 @@
+import { OfflineCameraTest } from "./OfflineCameraTest";
 import { useEffect, useRef, useState } from "react";
 import { DartCorrectionEditor } from "./DartCorrectionEditor";
 import { DartCorrectionContext, type RenderCorrectionBoard } from "./dart-correction-context";
@@ -97,7 +98,7 @@ const boardControlLabels: Record<NonNullable<BoardUpdate["control"]>, string> = 
   error: "Board-Start oder Reset fehlgeschlagen",
 };
 
-type Screen = "menu" | "x01" | "cricket" | "players" | "statistics" | "training" | "121" | "around" | "random-checkout";
+type Screen = "menu" | "x01" | "cricket" | "players" | "statistics" | "training" | "121" | "around" | "random-checkout" | "offline-camera";
 
 function App() {
   const [screen, setScreen] = useState<Screen>("menu");
@@ -673,6 +674,8 @@ function App() {
         </nav>
       )}
 
+      {screen === "offline-camera" && <OfflineCameraTest />}
+
       {screen === "menu" && (
         <>
           <PlayerStatsBanner
@@ -687,6 +690,7 @@ function App() {
             onCreatePlayer={() => setScreen("players")}
           />
           <nav className="menu-tiles home-tiles" aria-label="Hauptmenü">
+            <button type="button" className="menu-tile offline-camera-tile" onClick={() => setScreen("offline-camera")}><strong>Offline-Kameratest</strong><span>Kamera und lokale Kalibrierung prüfen</span></button>
             <button
               type="button"
               className="menu-tile menu-tile-primary"

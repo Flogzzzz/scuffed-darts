@@ -1711,3 +1711,23 @@ footer {
     font-size: 11px;
   }
 }
+
+.app-home:has(.offline-camera-tile) {
+  height: auto;
+  min-height: 100svh;
+}
+
+.home-tiles:has(.offline-camera-tile) {
+  grid-template-rows: auto;
+}
+
+.offline-camera-tile {
+  grid-column: 1 / -1;
+}
+
+.offline-camera-preview {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+}
