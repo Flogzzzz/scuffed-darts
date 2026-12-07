@@ -2,21 +2,37 @@ import type { CallerCue } from "./caller-events";
 import { loadCallerClip } from "./caller-storage";
 
 let context: AudioContext | undefined;
+let dartImpact: AudioBuffer | undefined;
+
+function createDartImpact(audio: AudioContext) {
+  const rate = audio.sampleRate;
+  const buffer = audio.createBuffer(1, Math.ceil(rate * 0.075), rate);
+  const samples = buffer.getChannelData(0);
+  const damping = 1 - Math.exp(-2 * Math.PI * 900 / rate);
+  let filteredNoise = 0;
+
+  for (let index = 0; index < samples.length; index++) {
+    const time = index / rate;
+    filteredNoise += damping * (2 * Math.random() - 1 - filteredNoise);
+    const contact = 0.3 * filteredNoise * Math.exp(-time / 0.006);
+    const board = 0.19 * Math.sin(2 * Math.PI * 135 * time) * Math.exp(-time / 0.012)
+      + 0.07 * Math.sin(2 * Math.PI * 275 * time) * Math.exp(-time / 0.008);
+    const attack = Math.min(1, time / 0.001);
+    const tail = Math.min(1, (samples.length - index - 1) / (rate * 0.005));
+    samples[index] = (contact + board) * attack * tail;
+  }
+  return buffer;
+}
 
 export function playDartFeedback(count: number) {
   if (context?.state !== "running") return;
+  dartImpact ??= createDartImpact(context);
   for (let index = 0; index < Math.min(count, 3); index++) {
-    const start = context.currentTime + index * 0.075;
-    const tone = context.createOscillator();
-    const volume = context.createGain();
-    tone.frequency.setValueAtTime(680, start);
-    tone.frequency.exponentialRampToValueAtTime(330, start + 0.045);
-    volume.gain.setValueAtTime(0.065, start);
-    volume.gain.exponentialRampToValueAtTime(0.001, start + 0.055);
-    tone.connect(volume).connect(context.destination);
-    tone.start(start);
-    tone.stop(start + 0.06);
-    tone.onended = () => { tone.disconnect(); volume.disconnect(); };
+    const impact = context.createBufferSource();
+    impact.buffer = dartImpact;
+    impact.connect(context.destination);
+    impact.onended = () => impact.disconnect();
+    impact.start(context.currentTime + index * 0.085);
   }
 }
 let source: AudioBufferSourceNode | undefined;

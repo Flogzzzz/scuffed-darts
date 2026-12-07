@@ -75,3 +75,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Neues X01-Setup: Ausbullen ist bei mehreren Spielern vorausgewählt. Ein optionales Hauptprofil aus den Einstellungen belegt standardmässig Spielerplatz 1.
 - Einstellungsreiter sowie Board-Status und Board-Tasten sind jeweils in einer Zeile angeordnet. Die Hauptmenü-Kacheln füllen den verfügbaren Platz in der Höhe.
 - Eine eingefasste Reiterleiste trennt die Einstellungskategorien optisch vom Inhalt und markiert die aktive Kategorie.
+- Der Wurfton verwendet einen kurzen, dumpfen Einschlag mit trockenem Anschlag.
