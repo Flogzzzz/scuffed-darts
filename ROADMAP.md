@@ -96,3 +96,5 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 Die Offline-Kalibrierung kann je Kamera von vier oder acht gespeicherten Punkten auf 17 erweitert werden. Zus?tzliche Punkte verteilen sich ?ber Bull, Doppel- und Triple-Ring.
 
 Die Kachel Offline-Kalibrierung f?hrt jede USB-Kamera durch 16 Drahtkreuzungen am ?usseren Doppelring und inneren Triple-Ring. Die Kalibrierung l?uft lokal im Browser. Beide Kameratests lesen dieselbe gespeicherte Projektion pro Ger?t. Bestehende Kalibrierungen bleiben bis zur erfolgreichen Neukalibrierung nutzbar.
+
+In beiden Offline-Kameratests lassen sich die Kandidaten f?r eine manuelle Spitzenmarkierung ausblenden und bei Bedarf wieder anzeigen.

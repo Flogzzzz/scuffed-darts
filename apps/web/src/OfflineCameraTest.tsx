@@ -55,6 +55,7 @@ function SingleCameraTest({ calibrationOnly = false }: { calibrationOnly?: boole
   const [detectionStatus, setDetectionStatus] = useState("");
   const [hasDetection, setHasDetection] = useState(false);
   const detectedFrames = useRef<{ before: ImageData; after: ImageData } | null>(null);
+  const [manualMode, setManualMode] = useState(false);
   const [manualTip, setManualTip] = useState<DartPosition | null>(null);
   const [selectedCandidate, setSelectedCandidate] = useState<{ number: number; field: string } | null>(null);
   const [rejected, setRejected] = useState(false);
@@ -65,6 +66,7 @@ function SingleCameraTest({ calibrationOnly = false }: { calibrationOnly?: boole
   const actualValid = !actualLabel || /^(?:[SDT](?:[1-9]|1\d|20)|SB|DB|MISS)$/.test(actualLabel);
 
   function clearVerdict() {
+    setManualMode(false);
     setManualTip(null);
     setSelectedCandidate(null);
     setRejected(false);
@@ -212,6 +214,7 @@ function SingleCameraTest({ calibrationOnly = false }: { calibrationOnly?: boole
       }
       return;
     }
+    if (candidateNumber === undefined && detectedFrames.current && !manualMode) return;
     const position = project?.(point);
     if (!position) return;
     setManualTip(candidateNumber === undefined && detectedFrames.current ? point : null);
@@ -265,7 +268,9 @@ function SingleCameraTest({ calibrationOnly = false }: { calibrationOnly?: boole
               <span className="offline-calibration-point" key={index} aria-hidden="true"
                 style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}>{index + 1}</span>
             ))}
-            {candidates.map((candidate, index) => (
+            {manualTip && <span className="offline-tip-manual" aria-hidden="true"
+              style={{ left: `${manualTip.x * 100}%`, top: `${manualTip.y * 100}%` }}>+</span>}
+            {!manualMode && candidates.map((candidate, index) => (
               <button key={index} type="button" className="offline-tip-candidate"
                 aria-label={`Kandidat ${index + 1} als Dartspitze wählen`}
                 style={{ left: `${candidate.x * 100}%`, top: `${candidate.y * 100}%` }}
@@ -296,10 +301,21 @@ function SingleCameraTest({ calibrationOnly = false }: { calibrationOnly?: boole
         {!calibrationOnly && <>
         {detectionStatus && <p role="status">{detectionStatus}</p>}
         <p>Speichere nach der Dartentnahme ein neues Vergleichsbild.</p>
+        {hasDetection && (
+          <div className="recent-visit-darts">
+            <button type="button" onClick={() => {
+              const nextMode = !manualMode;
+              clearVerdict();
+              setManualMode(nextMode);
+              setHit(null);
+            }}>{manualMode ? "Kandidaten wieder anzeigen" : "Kein Kandidat stimmt"}</button>
+            {manualMode && <p role="status">Klicke auf die echte Spitze im Bild.</p>}
+          </div>
+        )}
         {selectedCandidate && !rejected && (
           <div className="recent-visit-darts">
             <button type="button" className="primary" disabled={examples.length >= 100} onClick={() => addExample("correct")}>Wertung stimmt</button>
-            <button type="button" onClick={() => setRejected(true)}>Wertung falsch</button>
+            <button type="button" onClick={() => { setRejected(true); setManualMode(true); }}>Wertung falsch</button>
           </div>
         )}
         {(rejected || manualTip) && (
@@ -313,7 +329,7 @@ function SingleCameraTest({ calibrationOnly = false }: { calibrationOnly?: boole
               onClick={() => addExample(selectedCandidate ? "wrong" : candidates.length ? "manual" : "not-found")}>Diagnose merken</button>
           </div>
         )}
-        {!candidates.length && hasDetection && !manualTip && (
+        {!candidates.length && hasDetection && !manualMode && (
           <button type="button" disabled={examples.length >= 100} onClick={() => addExample("not-found")}>Kein Treffer merken</button>
         )}
         <div className="recent-visit-darts">

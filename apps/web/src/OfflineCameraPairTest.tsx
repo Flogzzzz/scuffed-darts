@@ -156,7 +156,7 @@ export function OfflineCameraPairTest() {
     };
     review.current = after;
     setResults(selectedIds.map((_, index) => assess(index)));
-    setMessage("Best?tige pro Kamera einen Kandidaten, klicke auf die echte Spitze oder markiere sie als nicht sichtbar.");
+    setMessage("Bewerte die Spitze in jedem Kamerabild.");
   }
 
   function choose(slot: number, choice: Choice, manualTip: CameraCandidate | null = null) {
@@ -167,7 +167,7 @@ export function OfflineCameraPairTest() {
   function save() {
     const before = baseline.current;
     const after = review.current;
-    if (!before || !after || !results || !suggestion || !validField || results.some((view) => view.choice === null) || examples.length >= 50) return;
+    if (!before || !after || !results || !suggestion || !validField || results.some((view) => view.choice === null || (view.choice === "manual" && !view.manualTip)) || examples.length >= 50) return;
     const names = selectedIds.map((id) => {
       const index = devices.findIndex((device) => device.deviceId === id);
       return cameraName(devices[index], index);
@@ -230,17 +230,17 @@ export function OfflineCameraPairTest() {
                     canvas.height = frame.height;
                     canvas.getContext("2d")?.putImageData(frame, 0, 0);
                   }}
-                  onClick={(event) => {
+                  onClick={results[slot].choice === "manual" ? (event) => {
                     const bounds = event.currentTarget.getBoundingClientRect();
                     const point = { x: (event.clientX - bounds.left) / bounds.width, y: (event.clientY - bounds.top) / bounds.height };
                     choose(slot, "manual", projectTip(point, calibrateCamera(readCalibration(id))));
-                  }} />
+                  } : undefined} />
               )}
               {results?.[slot]?.manualTip && (
                 <span className="offline-tip-manual" aria-hidden="true"
                   style={{ left: `${results[slot].manualTip.point.x * 100}%`, top: `${results[slot].manualTip.point.y * 100}%` }}>+</span>
               )}
-              {results?.[slot]?.candidates.map(({ point, field }, index) => (
+              {results?.[slot]?.choice !== "manual" && results?.[slot]?.candidates.map(({ point, field }, index) => (
                 <button type="button" className="offline-tip-candidate offline-review-candidate" key={index}
                   aria-label={`Kandidat ${index + 1}, ${field ?? "ohne Wertung"}`}
                   aria-pressed={results[slot].choice === index}
@@ -250,18 +250,23 @@ export function OfflineCameraPairTest() {
             </div>
             {results?.[slot] && (
               <p role="status">{
-                results[slot].choice === "manual" ? `Manuelle Spitze ? ${results[slot].manualTip?.field ?? "ohne Wertung"}`
+                results[slot].choice === "manual" ? (results[slot].manualTip
+                  ? `Manuelle Spitze ? ${results[slot].manualTip.field ?? "ohne Wertung"}`
+                  : "Klicke auf die echte Spitze im Bild.")
                   : typeof results[slot].choice === "number" ? `Kandidat ${results[slot].choice + 1} best?tigt`
                     : results[slot].choice === "no-marker" ? "Spitze nicht sichtbar"
-                      : "Kandidat w?hlen oder die echte Spitze im Bild anklicken."
+                      : "W?hle einen Kandidaten oder blende die Vorschl?ge f?r die manuelle Markierung aus."
               }</p>
             )}
             {results?.[slot] && (
               <div className="recent-visit-darts">
-                {results[slot].candidates.map(({ field }, index) => (
+                {results[slot].choice !== "manual" && results[slot].candidates.map(({ field }, index) => (
                   <button type="button" key={index} aria-pressed={results[slot].choice === index}
                     onClick={() => choose(slot, index)}>{index + 1} · {field ?? "–"}</button>
                 ))}
+                <button type="button" onClick={() => choose(slot, results[slot].choice === "manual" ? null : "manual")}>
+                  {results[slot].choice === "manual" ? "Kandidaten wieder anzeigen" : "Kein Kandidat stimmt"}
+                </button>
                 <button type="button" aria-pressed={results[slot].choice === "no-marker"} onClick={() => choose(slot, "no-marker")}>
                   Spitze nicht sichtbar
                 </button>
@@ -292,7 +297,7 @@ export function OfflineCameraPairTest() {
           <label>Echtes Trefferfeld
             <input value={actual} maxLength={4} placeholder="T19, S20, DB oder MISS" onChange={(event) => setActual(event.currentTarget.value)} />
           </label>
-          <button type="submit" className="primary" disabled={!validField || results.some((view) => view.choice === null) || examples.length >= 50}>Wurf speichern</button>
+          <button type="submit" className="primary" disabled={!validField || results.some((view) => view.choice === null || (view.choice === "manual" && !view.manualTip)) || examples.length >= 50}>Wurf speichern</button>
         </form>
       )}
       <div className="recent-visit-darts">
