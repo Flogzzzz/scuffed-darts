@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { dartAtPoint, dartName, rings, type DartHit, type DartPosition } from "./dartboard";
+import { detectDartEndpoints } from "./offline-detection";
 import { calibrateCamera } from "./offline-calibration";
 import { VisitDartboard } from "./VisitDartboard";
 
@@ -35,6 +36,51 @@ export function OfflineCameraTest() {
   const video = useRef<HTMLVideoElement>(null);
   const request = useRef(0);
   const project = calibrateCamera(points);
+  const baseline = useRef<ImageData | null>(null);
+  const [hasBaseline, setHasBaseline] = useState(false);
+  const [candidates, setCandidates] = useState<DartPosition[]>([]);
+  const [detectionStatus, setDetectionStatus] = useState("");
+
+  function resetDetection() {
+    baseline.current = null;
+    setHasBaseline(false);
+    setCandidates([]);
+    setDetectionStatus("");
+  }
+
+  function capture() {
+    const image = video.current;
+    if (!image?.videoWidth || !image.videoHeight) return null;
+    const frame = document.createElement("canvas");
+    frame.width = 480;
+    frame.height = Math.max(1, Math.round(480 * image.videoHeight / image.videoWidth));
+    const context = frame.getContext("2d", { willReadFrequently: true });
+    if (!context) return null;
+    context.drawImage(image, 0, 0, frame.width, frame.height);
+    return context.getImageData(0, 0, frame.width, frame.height);
+  }
+
+  function prepareDetection() {
+    const frame = capture();
+    if (!frame) {
+      setDetectionStatus("Das Kamerabild ist noch nicht bereit.");
+      return;
+    }
+    baseline.current = frame;
+    setHasBaseline(true);
+    setCandidates([]);
+    setHit(null);
+    setDetectionStatus("Wirf jetzt genau einen Dart und warte, bis er ruhig steckt.");
+  }
+
+  function detect() {
+    const frame = capture();
+    if (!frame || !baseline.current) return;
+    const points = detectDartEndpoints(baseline.current, frame);
+    setCandidates(points);
+    setDetectionStatus(points.length ? "Prüfe beide Endpunkte und wähle die Dartspitze." :
+      "Kein eindeutiger Dart gefunden. Klicke auf die Spitze oder nimm ein neues Vergleichsbild auf.");
+  }
 
   function stop() {
     request.current += 1;
@@ -42,6 +88,7 @@ export function OfflineCameraTest() {
     stream.current = null;
     if (video.current) video.current.srcObject = null;
     setActive(false);
+    resetDetection();
   }
 
   useEffect(() => () => {
@@ -135,17 +182,30 @@ export function OfflineCameraTest() {
           : project ? "Klicke im Kamerabild auf eine Dartspitze oder ein Segment, um die lokale Wertung zu prüfen."
             : "Die Kalibrierpunkte liegen ungünstig. Kalibriere erneut."}</p>
         <div className="setup-grid">
+          <div className="offline-camera-frame">
           <video autoPlay muted playsInline ref={video} className="offline-camera-preview"
             onClick={(event) => {
               const bounds = event.currentTarget.getBoundingClientRect();
               selectPoint({ x: (event.clientX - bounds.left) / bounds.width, y: (event.clientY - bounds.top) / bounds.height });
             }} />
+            {candidates.map((candidate, index) => (
+              <button key={index} type="button" className="offline-tip-candidate"
+                aria-label={`Kandidat ${index + 1} als Dartspitze wählen`}
+                style={{ left: `${candidate.x * 100}%`, top: `${candidate.y * 100}%` }}
+                onClick={() => selectPoint(candidate)}>{index + 1}</button>
+            ))}
+          </div>
           <div>
             <VisitDartboard darts={hit ? [hit] : []} camera={false} disabled />
             {hit && <p role="status"><strong>{dartName(hit)}</strong> · {hit.segment * hit.multiplier} Punkte</p>}
           </div>
         </div>
-        <button type="button" onClick={() => { setPoints([]); setHit(null); setNotice(""); }}>Neu kalibrieren</button>
+        <div className="recent-visit-darts">
+          <button type="button" onClick={() => { setPoints([]); setHit(null); setNotice(""); resetDetection(); }}>Neu kalibrieren</button>
+          <button type="button" disabled={!project} onClick={prepareDetection}>Vergleichsbild speichern</button>
+          <button type="button" disabled={!hasBaseline} onClick={detect}>Dart suchen</button>
+        </div>
+        {detectionStatus && <p role="status">{detectionStatus}</p>}
       </div>
     </section>
   );
