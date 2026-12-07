@@ -88,3 +88,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Die Offline-Kalibrierung berücksichtigt vier zusätzliche Triple-Referenzpunkte. Bei der Spitzensuche wird das schmalere Ende zuerst angezeigt.
 - Der Offline-Kameratest kann lokal markierte Diagnosebeispiele mit Bilddifferenzen, Kandidaten und Kontrollklick exportieren.
 - Die Offline-Spitzensuche verfolgt die Dartachse auch in schwächer sichtbaren Bereichen.
+- Der Offline-Diagnoseexport speichert auch korrekt bestätigte und abgelehnte Kandidaten sowie Versuche ohne Fund.
