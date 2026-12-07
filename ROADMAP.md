@@ -86,3 +86,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Die Offline-Kalibrierung bleibt lokal pro Kamera gespeichert. Eine neue Auswahl öffnet die Kamera und lädt ihre Kalibrierung automatisch.
 - Der Offline-Kameratest sucht in zwei aufgenommenen Bildern nach einem neuen Dart und zeigt mögliche Endpunkte zur Bestätigung.
 - Die Offline-Kalibrierung berücksichtigt vier zusätzliche Triple-Referenzpunkte. Bei der Spitzensuche wird das schmalere Ende zuerst angezeigt.
+- Der Offline-Kameratest kann lokal markierte Diagnosebeispiele mit Bilddifferenzen, Kandidaten und Kontrollklick exportieren.
