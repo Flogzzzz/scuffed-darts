@@ -22,6 +22,8 @@ import { dartName, type DartHit as Dart } from "./dartboard";
 import { MatchSummary, scoringRates, type MatchStatistics } from "./MatchSummary";
 import "./App.css";
 
+const mainProfileKey = "scuffed-darts.main-profile";
+
 interface Player {
   id: number;
   name: string;
@@ -122,7 +124,14 @@ function App() {
   const [profilesLoaded, setProfilesLoaded] = useState(false);
   const [bots, setBots] = useState<BotProfile[]>([]);
   const [botLoadError, setBotLoadError] = useState("");
-  const [playerSelections, setPlayerSelections] = useState<(string | null)[]>([null, null, null, null]);
+  const [mainProfileId, setMainProfileId] = useState(() => {
+    try { return localStorage.getItem(mainProfileKey) ?? ""; } catch { return ""; }
+  });
+  const [selectedPlayers, setSelectedPlayers] = useState<(string | null | undefined)[]>([undefined, null, null, null]);
+  const mainProfile = localPlayers.find((player) => player.id === mainProfileId);
+  const firstPlayer = selectedPlayers[0] === undefined ? mainProfile?.id ?? null : selectedPlayers[0];
+  const playerSelections = selectedPlayers.map((id, index) =>
+    index === 0 ? firstPlayer : id === firstPlayer && !id?.startsWith("bot:") ? null : id ?? null);
   const [profileName, setProfileName] = useState("");
   const [profileError, setProfileError] = useState("");
   const [profileLoadError, setProfileLoadError] = useState("");
@@ -174,7 +183,7 @@ function App() {
   const [outMode, setOutMode] = useState("double");
   const [legs, setLegs] = useState(3);
   const [sets, setSets] = useState(1);
-  const [withBullOff, setWithBullOff] = useState(false);
+  const [withBullOff, setWithBullOff] = useState(true);
 
   useEffect(() => {
     if (!setupOpen || !apiConnected) return;
@@ -199,7 +208,7 @@ function App() {
   }, [setupOpen, apiConnected]);
 
   useEffect(() => {
-    if ((!setupOpen && !profilesOpen && !trainingSetup && screen !== "menu" && screen !== "cricket") || !apiConnected) return;
+    if (!apiConnected) return;
     const controller = new AbortController();
 
     async function loadPlayers() {
@@ -219,7 +228,7 @@ function App() {
 
     void loadPlayers();
     return () => controller.abort();
-  }, [setupOpen, profilesOpen, trainingSetup, screen, apiConnected, profileListRevision]);
+  }, [setupOpen, screen, apiConnected, profileListRevision]);
 
   useEffect(() => {
     const protocol =
@@ -287,6 +296,19 @@ function App() {
       clearTimeout(timer);
     };
   }, []);
+
+  function resetX01Defaults() {
+    setSelectedPlayers((previous) => [undefined, ...previous.slice(1)]);
+    setWithBullOff(true);
+  }
+
+  function changeMainProfile(id: string) {
+    setMainProfileId(id);
+    try {
+      if (id) localStorage.setItem(mainProfileKey, id);
+      else localStorage.removeItem(mainProfileKey);
+    } catch { /* Session only. */ }
+  }
 
   async function startGame() {
     if ((checkoutPractice || around && !around.finished || cricket && !cricket.finished) &&
@@ -633,6 +655,9 @@ function App() {
           </div>
           <ThemeSettings
             caller={caller}
+            profiles={localPlayers}
+            mainProfileId={mainProfile?.id ?? ""}
+            onMainProfileChange={changeMainProfile}
             names={[...localPlayers.map((player) => player.name), ...(game?.players.map((player) => player.name) ?? []), ...(cricket?.players.map((player) => player.name) ?? []), ...names.slice(0, playerCount)].filter((name) => name.trim())}
           />
         </div>
@@ -664,6 +689,7 @@ function App() {
               type="button"
               className="menu-tile menu-tile-primary"
               onClick={() => {
+                resetX01Defaults();
                 setShowSetup(false);
                 setScreen("x01");
               }}
@@ -864,7 +890,7 @@ function App() {
                     value={playerSelections[index] ?? ""}
                     onChange={(event) => {
                       const selected = event.target.value || null;
-                      setPlayerSelections((previous) => previous.map((id, i) => {
+                      setSelectedPlayers((previous) => previous.map((id, i) => {
                         if (i === index) return selected;
                         return id === selected && !selected?.startsWith("bot:") ? null : id;
                       }));
@@ -1153,7 +1179,10 @@ function App() {
 
           <div className={game.finished ? undefined : "x01-match-toolbar"}>
             <div className="actions x01-match-actions">
-              <IconButton icon="+" label="Neues Spiel" disabled={stoppingGame} onClick={() => setShowSetup(true)} />
+              <IconButton icon="+" label="Neues Spiel" disabled={stoppingGame} onClick={() => {
+                resetX01Defaults();
+                setShowSetup(true);
+              }} />
               {!game.finished && game.matchId && (
                 <IconButton icon="×" label={stoppingGame ? "Wird beendet …" : "Spiel beenden"}
                   className="danger-button" disabled={!apiConnected || stoppingGame} onClick={() => {

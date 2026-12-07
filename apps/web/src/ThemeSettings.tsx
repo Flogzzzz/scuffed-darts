@@ -32,9 +32,17 @@ function savedTheme(): Theme {
   }
 }
 
-export function ThemeSettings({ caller, names }: { caller: ReturnType<typeof useCaller>; names: string[] }) {
+interface Props {
+  caller: ReturnType<typeof useCaller>;
+  names: string[];
+  profiles: { id: string; name: string }[];
+  mainProfileId: string;
+  onMainProfileChange: (id: string) => void;
+}
+
+export function ThemeSettings({ caller, names, profiles, mainProfileId, onMainProfileChange }: Props) {
   const [selected, setSelected] = useState(savedTheme);
-  const [section, setSection] = useState<"theme" | "caller" | "scores">("theme");
+  const [section, setSection] = useState<"theme" | "caller" | "scores" | "profile">("theme");
   const [scoreColors, setScoreColors] = useState(savedScoreColors);
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -69,6 +77,7 @@ export function ThemeSettings({ caller, names }: { caller: ReturnType<typeof use
           <button type="button" aria-pressed={section === "theme"} onClick={() => setSection("theme")}>Farbschema</button>
           <button type="button" aria-pressed={section === "caller"} onClick={() => setSection("caller")}>Caller</button>
           <button type="button" aria-pressed={section === "scores"} onClick={() => setSection("scores")}>100+ Farben</button>
+          <button type="button" aria-pressed={section === "profile"} onClick={() => setSection("profile")}>Hauptprofil</button>
         </nav>
         {section === "theme" ? (
           <fieldset className="theme-options">
@@ -90,6 +99,14 @@ export function ThemeSettings({ caller, names }: { caller: ReturnType<typeof use
               </label>
             ))}
           </fieldset>
+        ) : section === "profile" ? (
+          <label>
+            Hauptprofil für Spieler 1 in X01
+            <select value={mainProfileId} onChange={(event) => onMainProfileChange(event.currentTarget.value)}>
+              <option value="">Kein Hauptprofil</option>
+              {profiles.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
         ) : section === "scores" ? (
           <fieldset className="theme-options">
             <legend>Farbverlauf für 100+ Aufnahmen</legend>
