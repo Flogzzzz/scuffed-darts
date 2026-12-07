@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { dartAtPoint, dartName, rings } from "./dartboard";
+import { dartAtPoint, dartName, rings, type DartPosition } from "./dartboard";
 import { calibrateCamera } from "./offline-calibration";
 import { detectDartEndpoints } from "./offline-detection";
 import { captureCameraFrame, differenceImage, readCalibration } from "./offline-camera-tools";
 
 import { suggestCameraHit, type CameraCandidate } from "./offline-camera-suggestion";
 
-type Choice = number | "no-marker" | null;
+type Choice = number | "manual" | "no-marker" | null;
 
 interface ViewResult {
   candidates: CameraCandidate[];
   choice: Choice;
+  manualTip: CameraCandidate | null;
 }
 
 interface Example {
@@ -25,6 +26,12 @@ function complete<T>(items: (T | null)[]): items is T[] {
 
 function cameraName(device: MediaDeviceInfo | undefined, index: number) {
   return `Kamera ${index + 1}${device?.label ? ` · ${device.label}` : ""}`;
+}
+
+function projectTip(point: DartPosition, project: ReturnType<typeof calibrateCamera>): CameraCandidate {
+  const position = project?.(point) ?? null;
+  const hit = position && dartAtPoint(position.x * rings.doubleOuter, position.y * rings.doubleOuter);
+  return { point, position, field: position ? hit ? dartName(hit) : "MISS" : null };
 }
 
 export function OfflineCameraPairTest() {
@@ -144,21 +151,17 @@ export function OfflineCameraPairTest() {
     }
     const assess = (index: number): ViewResult => {
       const project = calibrateCamera(readCalibration(selectedIds[index]));
-      const candidates = detectDartEndpoints(before[index], after[index]).map((point) => {
-        const position = project?.(point);
-        const hit = position && dartAtPoint(position.x * rings.doubleOuter, position.y * rings.doubleOuter);
-        return { point, position: position ?? null, field: position ? hit ? dartName(hit) : "MISS" : null };
-      });
-      return { candidates, choice: candidates.length ? null : "no-marker" };
+      const candidates = detectDartEndpoints(before[index], after[index]).map((point) => projectTip(point, project));
+      return { candidates, choice: null, manualTip: null };
     };
     review.current = after;
     setResults(selectedIds.map((_, index) => assess(index)));
-    setMessage("Wähle pro Kamera die sichtbare Spitze oder markiere, dass kein Kandidat passt.");
+    setMessage("Best?tige pro Kamera einen Kandidaten, klicke auf die echte Spitze oder markiere sie als nicht sichtbar.");
   }
 
-  function choose(slot: number, choice: Choice) {
+  function choose(slot: number, choice: Choice, manualTip: CameraCandidate | null = null) {
     if (!results) return;
-    setResults(results.map((view, index) => index === slot ? { ...view, choice } : view));
+    setResults(results.map((view, index) => index === slot ? { ...view, choice, manualTip } : view));
   }
 
   function save() {
@@ -182,7 +185,7 @@ export function OfflineCameraPairTest() {
   }
 
   function download() {
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 5, mode: "camera-pair", examples })], { type: "application/json" }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 6, mode: "camera-pair", examples })], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = "scuffed-darts-offline-kameravergleich.json";
@@ -193,7 +196,7 @@ export function OfflineCameraPairTest() {
   return (
     <section className="panel">
       <h2>Kameravergleich</h2>
-      <p>Kalibriere die Kameras vorher im Einzeltest. Nach jeder Bewertung dient dieselben Bilder als Vergleich für den nächsten Dart.</p>
+      <p>Kalibriere die Kameras vorher im Einzeltest. Nach jeder Bewertung dienen dieselben Bilder als Vergleich für den nächsten Dart.</p>
       <div className="recent-visit-darts">
         {!active && <button type="button" disabled={busy} onClick={() => void discover()}>Kameras anzeigen</button>}
         {!active && <button type="button" className="primary" disabled={busy || !ids[0] || !ids[1] || new Set(selectedIds).size !== selectedIds.length || selectedIds.some((id) => !readCalibration(id).length)}
@@ -216,9 +219,29 @@ export function OfflineCameraPairTest() {
               </select>
             </label>
             <div className="offline-camera-frame" hidden={!active || !id}>
-              <video autoPlay muted playsInline className="offline-camera-preview" ref={(video) => { videos.current[slot] = video; }} />
+              <video autoPlay muted playsInline className="offline-camera-preview" style={results ? { display: "none" } : undefined}
+                ref={(video) => { videos.current[slot] = video; }} />
+              {results?.[slot] && (
+                <canvas className="offline-camera-preview" aria-label="Standbild f?r die manuelle Spitzenmarkierung"
+                  ref={(canvas) => {
+                    const frame = review.current?.[slot];
+                    if (!canvas || !frame) return;
+                    canvas.width = frame.width;
+                    canvas.height = frame.height;
+                    canvas.getContext("2d")?.putImageData(frame, 0, 0);
+                  }}
+                  onClick={(event) => {
+                    const bounds = event.currentTarget.getBoundingClientRect();
+                    const point = { x: (event.clientX - bounds.left) / bounds.width, y: (event.clientY - bounds.top) / bounds.height };
+                    choose(slot, "manual", projectTip(point, calibrateCamera(readCalibration(id))));
+                  }} />
+              )}
+              {results?.[slot]?.manualTip && (
+                <span className="offline-tip-manual" aria-hidden="true"
+                  style={{ left: `${results[slot].manualTip.point.x * 100}%`, top: `${results[slot].manualTip.point.y * 100}%` }}>+</span>
+              )}
               {results?.[slot]?.candidates.map(({ point, field }, index) => (
-                <button type="button" className="offline-tip-candidate" key={index}
+                <button type="button" className="offline-tip-candidate offline-review-candidate" key={index}
                   aria-label={`Kandidat ${index + 1}, ${field ?? "ohne Wertung"}`}
                   aria-pressed={results[slot].choice === index}
                   style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}
@@ -226,13 +249,21 @@ export function OfflineCameraPairTest() {
               ))}
             </div>
             {results?.[slot] && (
+              <p role="status">{
+                results[slot].choice === "manual" ? `Manuelle Spitze ? ${results[slot].manualTip?.field ?? "ohne Wertung"}`
+                  : typeof results[slot].choice === "number" ? `Kandidat ${results[slot].choice + 1} best?tigt`
+                    : results[slot].choice === "no-marker" ? "Spitze nicht sichtbar"
+                      : "Kandidat w?hlen oder die echte Spitze im Bild anklicken."
+              }</p>
+            )}
+            {results?.[slot] && (
               <div className="recent-visit-darts">
                 {results[slot].candidates.map(({ field }, index) => (
                   <button type="button" key={index} aria-pressed={results[slot].choice === index}
                     onClick={() => choose(slot, index)}>{index + 1} · {field ?? "–"}</button>
                 ))}
                 <button type="button" aria-pressed={results[slot].choice === "no-marker"} onClick={() => choose(slot, "no-marker")}>
-                  Kein brauchbarer Marker
+                  Spitze nicht sichtbar
                 </button>
               </div>
             )}

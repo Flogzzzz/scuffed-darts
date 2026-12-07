@@ -91,6 +91,6 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Der Offline-Diagnoseexport speichert auch korrekt bestätigte und abgelehnte Kandidaten sowie Versuche ohne Fund.
 - Nach einer gespeicherten Offline-Bewertung dient das letzte Bild automatisch als Vergleich für den nächsten Dart.
 - Der Offline-Kameratest vergleicht denselben Wurf aus zwei USB-Kameras und exportiert ihre gemeinsamen Ergebnisse.
-- Nahe beieinanderliegende Marker mit demselben Trefferfeld ergeben im Zwei-Kamera-Test einen gemeinsamen Vorschlag. Die manuelle Bewertung und der automatische Vorschlag stehen zusammen im Export. Eine optionale dritte Kamera liefert eine zus?tzliche Perspektive und kann mit jeder der beiden anderen einen Vorschlag st?tzen.
+- Nahe beieinanderliegende Marker mit demselben Trefferfeld ergeben im Zwei-Kamera-Test einen gemeinsamen Vorschlag. Die manuelle Bewertung und der automatische Vorschlag stehen zusammen im Export. Eine optionale dritte Kamera liefert eine zus?tzliche Perspektive und kann mit jeder der beiden anderen einen Vorschlag st?tzen. Im Standbild lassen sich Kandidaten best?tigen oder echte Spitzen manuell markieren. Der Export speichert daf?r Bildkoordinaten, Projektion und Feld.
 
 Die Offline-Kalibrierung kann je Kamera von vier oder acht gespeicherten Punkten auf 17 erweitert werden. Zus?tzliche Punkte verteilen sich ?ber Bull, Doppel- und Triple-Ring.

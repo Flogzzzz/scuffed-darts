@@ -1743,3 +1743,42 @@ button.offline-tip-candidate {
   padding: 4px 8px;
   border-color: var(--accent);
 }
+
+button.offline-review-candidate {
+  transform: translate(6px, -50%);
+}
+
+button.offline-review-candidate::before {
+  content: "";
+  position: absolute;
+  left: -7px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 2px 1px black;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+button.offline-review-candidate[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  background: var(--accent);
+  color: #07120b;
+}
+
+button.offline-review-candidate[aria-pressed="true"]::before {
+  background: var(--accent);
+}
+
+.offline-tip-manual {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  color: #ffd460;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 0 3px black, 0 0 4px black;
+  pointer-events: none;
+}
