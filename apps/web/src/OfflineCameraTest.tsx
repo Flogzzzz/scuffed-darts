@@ -4,7 +4,7 @@ import { detectDartEndpoints } from "./offline-detection";
 import { calibrateCamera } from "./offline-calibration";
 import { VisitDartboard } from "./VisitDartboard";
 
-const landmarks = ["D20", "D6", "D3", "D11"];
+const landmarks = ["D20", "D6", "D3", "D11", "T20", "T6", "T3", "T11"];
 
 function calibrationKey(id: string) {
   return `scuffed-darts.offline.calibration.${id}`;
@@ -14,7 +14,7 @@ function readCalibration(id: string): DartPosition[] {
   if (!id) return [];
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(calibrationKey(id)) ?? "null");
-    if (!Array.isArray(saved) || saved.length !== 4) return [];
+    if (!Array.isArray(saved) || (saved.length !== 4 && saved.length !== landmarks.length)) return [];
     const valid = saved.every((point: DartPosition | null) => point && Number.isFinite(point.x) &&
       Number.isFinite(point.y) && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1);
     return valid && calibrateCamera(saved) ? saved : [];
@@ -29,13 +29,14 @@ export function OfflineCameraTest() {
   const [active, setActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [collecting, setCollecting] = useState(true);
   const [points, setPoints] = useState<DartPosition[]>([]);
   const [notice, setNotice] = useState("");
   const [hit, setHit] = useState<DartHit | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const request = useRef(0);
-  const project = calibrateCamera(points);
+  const project = collecting ? null : calibrateCamera(points);
   const baseline = useRef<ImageData | null>(null);
   const [hasBaseline, setHasBaseline] = useState(false);
   const [candidates, setCandidates] = useState<DartPosition[]>([]);
@@ -121,6 +122,7 @@ export function OfflineCameraTest() {
       const previous = readCalibration(actualId);
       setDeviceId(actualId);
       setPoints(previous);
+      setCollecting(previous.length === 0);
       if (previous.length) setNotice("Gespeicherte Kalibrierung geladen.");
       setHit(null);
       setActive(true);
@@ -134,10 +136,11 @@ export function OfflineCameraTest() {
   }
 
   function selectPoint(point: DartPosition) {
-    if (points.length < 4) {
+    if (collecting && points.length < landmarks.length) {
       const next = [...points, point];
       setPoints(next);
-      if (deviceId && calibrateCamera(next)) {
+      if (next.length === landmarks.length) setCollecting(false);
+      if (deviceId && next.length === landmarks.length && calibrateCamera(next)) {
         try {
           localStorage.setItem(calibrationKey(deviceId), JSON.stringify(next));
           setNotice("Kalibrierung für diese Kamera gespeichert.");
@@ -177,10 +180,11 @@ export function OfflineCameraTest() {
       {error && <p role="alert" className="offline">{error}</p>}
       <div hidden={!active}>
         {notice && <p role="status" className="online">{notice}</p>}
-        <p role="status">{points.length < 4
-          ? `Klicke auf die Mitte des Felds ${landmarks[points.length]} genau am äusseren Doppelring.`
+        <p role="status">{collecting && points.length < landmarks.length
+          ? `Klicke auf die Mitte des Felds ${landmarks[points.length]} ${points.length < 4 ? "genau am äusseren Doppelring" : "genau in der Mitte des Triple-Rings"}.`
           : project ? "Klicke im Kamerabild auf eine Dartspitze oder ein Segment, um die lokale Wertung zu prüfen."
             : "Die Kalibrierpunkte liegen ungünstig. Kalibriere erneut."}</p>
+        {!collecting && points.length === 4 && <p>Diese Kamera nutzt vier Punkte. Mit Neu kalibrieren kannst du vier Triple-Punkte ergänzen.</p>}
         <div className="setup-grid">
           <div className="offline-camera-frame">
           <video autoPlay muted playsInline ref={video} className="offline-camera-preview"
@@ -201,7 +205,7 @@ export function OfflineCameraTest() {
           </div>
         </div>
         <div className="recent-visit-darts">
-          <button type="button" onClick={() => { setPoints([]); setHit(null); setNotice(""); resetDetection(); }}>Neu kalibrieren</button>
+          <button type="button" onClick={() => { setPoints([]); setCollecting(true); setHit(null); setNotice(""); resetDetection(); }}>Neu kalibrieren</button>
           <button type="button" disabled={!project} onClick={prepareDetection}>Vergleichsbild speichern</button>
           <button type="button" disabled={!hasBaseline} onClick={detect}>Dart suchen</button>
         </div>

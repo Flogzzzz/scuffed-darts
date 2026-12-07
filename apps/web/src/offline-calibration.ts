@@ -1,13 +1,20 @@
-import type { DartPosition } from "./dartboard";
+import { rings, type DartPosition } from "./dartboard";
 
-const boardPoints = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
+const outerPoints = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
+
+const tripleRadius = (rings.tripleInner + rings.tripleOuter) / (2 * rings.doubleOuter);
+const boardPoints = [...outerPoints, ...outerPoints.map(({ x, y }) => ({ x: x * tripleRadius, y: y * tripleRadius }))];
 
 export function calibrateCamera(points: readonly DartPosition[]) {
-  if (points.length !== 4) return null;
-  const rows = points.flatMap(({ x, y }, index) => {
+  if (points.length !== 4 && points.length !== boardPoints.length) return null;
+  const equations = points.flatMap(({ x, y }, index) => {
     const { x: u, y: v } = boardPoints[index];
     return [[x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]];
   });
+
+  // Fit the homography to all available landmarks by least squares.
+  const rows = Array.from({ length: 8 }, (_, unknown) =>
+    Array.from({ length: 9 }, (_, column) => equations.reduce((sum, row) => sum + row[unknown] * row[column], 0)));
 
   for (let column = 0; column < 8; column++) {
     let pivot = column;
