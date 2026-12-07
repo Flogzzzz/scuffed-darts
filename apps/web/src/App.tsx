@@ -1118,13 +1118,13 @@ function App() {
                     game.currentVisit.bust ? "warning" : ""
                   }`}
                 >
-                  {botTurn
+                  {game.currentVisit.checkout
+                    ? botTurn ? "GAME SHOT" : "GAME SHOT – Bitte Darts entfernen"
+                    : botTurn
                     ? `${game.players[game.activePlayerIndex].name} spielt`
                     : game.currentVisit.bust
                       ? "BUST – Aufnahme beendet"
-                      : game.currentVisit.checkout
-                        ? "CHECKOUT – Bitte Darts entfernen"
-                        : game.currentVisit.completed
+                      : game.currentVisit.completed
                           ? "Bitte Darts entfernen"
                           : `${game.players[game.activePlayerIndex].name} ist am Zug`}
                 </div>

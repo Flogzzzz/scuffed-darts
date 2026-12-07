@@ -24,6 +24,8 @@ let training: Training121 | RandomCheckout | null = null;
 let around: AroundTheCock | null = null;
 let cricket: CricketEngine | null = null;
 let bullOff: BullOff | null = null;
+const botMatchCheckoutDelay = 2500;
+let botMatchCheckout: { revision: number; visitIndex: number; until: number } | undefined;
 type TrainingProfile = { store: PlayerStore; id: string };
 let trainingProfile: (TrainingProfile & { sessionId: string }) | null = null;
 
@@ -250,7 +252,13 @@ export function isBotTurn(state: X01State) {
   return !state.finished && Boolean(matchBots[state.activePlayerIndex]);
 }
 
-export function playBotStep() {
+function winsMatchWithCurrentCheckout(state: X01State) {
+  const player = state.players[state.activePlayerIndex];
+  return state.currentVisit.checkout &&
+    player.legs + 1 >= state.config.legsToWinSet && player.sets + 1 >= state.config.setsToWinMatch;
+}
+
+export function playBotStep(now = performance.now()) {
   if (bullOff?.active) {
     const bot = matchBots[bullOff.activePlayerIndex];
     if (bot) {
@@ -265,6 +273,13 @@ export function playBotStep() {
   if (!bot) return;
 
   if (state.currentVisit.completed) {
+    if (winsMatchWithCurrentCheckout(state)) {
+      const visitIndex = state.history.length;
+      if (botMatchCheckout?.revision !== matchRevision || botMatchCheckout.visitIndex !== visitIndex) {
+        botMatchCheckout = { revision: matchRevision, visitIndex, until: now + botMatchCheckoutDelay };
+      }
+      if (now < botMatchCheckout.until) return;
+    }
     endVisit();
     return;
   }
@@ -273,7 +288,10 @@ export function playBotStep() {
   const checkout = remaining <= Math.max(50, bot.averageMax + 10)
     ? getCheckoutRecommendations()[0] ?? []
     : [];
-  throwDart(chooseBotDart(state, bot, checkout));
+  const next = throwDart(chooseBotDart(state, bot, checkout));
+  if (winsMatchWithCurrentCheckout(next)) {
+    botMatchCheckout = { revision: matchRevision, visitIndex: next.history.length, until: now + botMatchCheckoutDelay };
+  }
 }
 
 function updateMatch(action: (engine: X01Engine) => X01State) {

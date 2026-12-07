@@ -621,12 +621,37 @@ test("a bot can open and win a match without a connected board", (t) => {
 
   startGame({ ...config(301), players: [bot.name], inMode: "double", legsToWinSet: 1 }, undefined, [bot]);
   processBoardUpdate({ ...empty, connected: false });
-  for (let step = 0; step < 500 && !getGameState()?.finished; step++) playBotStep();
+  for (let step = 0; step < 500 && !getGameState()?.finished; step++) playBotStep(step * 650);
 
   const state = getGameState();
   assert.equal(state?.finished, true);
   assert.equal(state?.history.find((visit) => visit.total > 0)?.darts.find((dart) => dart.multiplier > 0)?.multiplier, 2);
   assert.equal(state?.history.at(-1)?.darts.at(-1)?.multiplier, 2);
+});
+
+test("X01 leaves the winning human dart visible until removal", () => {
+  startGame({ ...config(40), legsToWinSet: 1 });
+  processBoardUpdate(empty);
+  boardThrows(double);
+  assert.equal(getGameState()?.currentVisit.checkout, true);
+  processBoardUpdate({ ...takeoutFinished, status: "takeoutInProgress" });
+  processBoardUpdate({ ...empty, connected: false });
+  assert.equal(getGameState()?.finished, false);
+  processBoardUpdate(takeoutFinished);
+  assert.equal(getGameState()?.finished, true);
+});
+
+test("X01 holds the winning bot dart for 2.5 seconds", (t) => {
+  const bot = bots.get("level-1");
+  assert.ok(bot);
+  t.mock.method(Math, "random", () => 0);
+  startGame({ ...config(40), players: [bot.name], legsToWinSet: 1 }, undefined, [bot]);
+  playBotStep(100);
+  assert.equal(getGameState()?.currentVisit.checkout, true);
+  playBotStep(2599);
+  assert.equal(getGameState()?.finished, false);
+  playBotStep(2600);
+  assert.equal(getGameState()?.finished, true);
 });
 
 test("121 training advances on checkout and restores its full checkpoint on a failed visit", async (t) => {

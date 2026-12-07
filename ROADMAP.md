@@ -81,3 +81,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Die 100+-Einblendung füllt den Scoringbereich mit pulsierender Punktzahl und Zierlinien. Der Wurfton nutzt gefiltertes Rauschen für einen trockenen Einschlag ohne metallischen Nachklang.
 - Klicks bei der Dartkorrektur speichern die gewählte Trefferposition. Die Spielscheibe zeigt bei menschlichen Zügen das lokale, kalibrierte Autodarts-Kamerabild, sofern es verfügbar ist.
 - X01 gruppiert Match, Spielregeln und Matchformat. Legs und Sets werden per Dropdown gewählt. Double Out hebt die 0 grün hervor, ohne eine frühere 100+-Animation erneut abzuspielen.
+- Nach dem X01-Game-Shot bleibt der Spielstand bis zur Dartentnahme sichtbar. Bei einem Matchgewinn durch einen Bot folgt die Übersicht nach rund 2,5 Sekunden.
