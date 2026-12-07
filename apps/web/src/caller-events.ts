@@ -217,17 +217,16 @@ export function callCues(event: Call): CallerCue[] {
       { keys: [`score:${event.remaining}`], text: `${event.remaining}.` },
     ];
   }
-  if (event.result === "match" || event.result === "set") {
-    const cue = phrase(event.result === "match" ? "game-shot-match" : "game-shot-set");
-    const announcement = { ...cue, text: event.result === "match" ? "Game shot, and the match," : cue.text,
-      parts: [phrase("game-shot"), { keys: [], text: `and the ${event.result}${event.result === "match" ? "," : ""}` }] };
-    return event.result === "match" && event.player && event.slot
-      ? [announcement, playerCue(event.player, event.slot)]
-      : [announcement];
-  }
-  return [{
+  const winner = event.player && event.slot ? playerCue(event.player, event.slot) : undefined;
+  const pause = winner ? "," : ".";
+  const announcement: CallerCue = event.result === "leg" ? {
     keys: event.leg === 1 ? ["game-shot-first-leg"] : [],
-    text: `Game shot and the ${ordinalText(event.leg)} leg`,
-    parts: [phrase("game-shot-and-the"), ordinal(event.leg), phrase("leg")],
-  }];
+    text: `Game shot, and the ${ordinalText(event.leg)} leg${pause}`,
+    parts: [phrase("game-shot-and-the"), ordinal(event.leg), { ...phrase("leg"), text: `leg${pause}` }],
+  } : {
+    keys: [event.result === "match" ? "game-shot-match" : "game-shot-set"],
+    text: `Game shot, and the ${event.result}${pause}`,
+    parts: [phrase("game-shot"), { keys: [], text: `and the ${event.result}${pause}` }],
+  };
+  return winner ? [announcement, winner] : [announcement];
 }

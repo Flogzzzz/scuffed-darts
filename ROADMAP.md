@@ -77,3 +77,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Eine eingefasste Reiterleiste trennt die Einstellungskategorien optisch vom Inhalt und markiert die aktive Kategorie.
 - Der Wurfton verwendet einen kurzen, dumpfen Einschlag mit trockenem Anschlag.
 - Der dumpfe Wurfton ist auf einen hörbaren Pegel normiert und versucht, eine unterbrochene Browser-Tonausgabe wieder aufzunehmen.
+- Der X01-Caller nennt den Gewinner auch bei Leg- und Setgewinn. Der Wurfton setzt auf einen kurzen, präsenten Anschlag mit rasch abklingendem Scheibenklang.
