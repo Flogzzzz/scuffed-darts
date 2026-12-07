@@ -6,7 +6,6 @@ import { captureCameraFrame, differenceImage, readCalibration } from "./offline-
 
 import { suggestCameraHit, type CameraCandidate } from "./offline-camera-suggestion";
 
-type Pair<T> = [T, T];
 type Choice = number | "no-marker" | null;
 
 interface ViewResult {
@@ -20,8 +19,8 @@ interface Example {
   views: { camera: string; difference: string; width: number; height: number; view: ViewResult }[];
 }
 
-function inBoth<T>(items: Pair<T | null>): items is Pair<T> {
-  return items[0] !== null && items[1] !== null;
+function complete<T>(items: (T | null)[]): items is T[] {
+  return items.length >= 2 && items.every((item) => item !== null);
 }
 
 function cameraName(device: MediaDeviceInfo | undefined, index: number) {
@@ -30,24 +29,24 @@ function cameraName(device: MediaDeviceInfo | undefined, index: number) {
 
 export function OfflineCameraPairTest() {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [ids, setIds] = useState<Pair<string>>(["", ""]);
+  const [ids, setIds] = useState(["", "", ""]);
   const [active, setActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState("");
-  const [results, setResults] = useState<Pair<ViewResult> | null>(null);
+  const [results, setResults] = useState<ViewResult[] | null>(null);
   const [actual, setActual] = useState("");
   const [examples, setExamples] = useState<Example[]>([]);
   const streams = useRef<MediaStream[]>([]);
-  const videos = useRef<Pair<HTMLVideoElement | null>>([null, null]);
-  const baseline = useRef<Pair<ImageData> | null>(null);
-  const review = useRef<Pair<ImageData> | null>(null);
+  const videos = useRef<(HTMLVideoElement | null)[]>([null, null, null]);
+  const baseline = useRef<ImageData[] | null>(null);
+  const review = useRef<ImageData[] | null>(null);
   const request = useRef(0);
-  const suggestion = results && suggestCameraHit(results[0].candidates, results[1].candidates);
+  const selectedIds = ids.filter(Boolean);
+  const suggestion = results && suggestCameraHit(results.map((view) => view.candidates));
   const field = actual.trim().toUpperCase();
   const validField = /^(?:[SDT](?:[1-9]|1\d|20)|SB|DB|MISS)$/.test(field);
-  const capture = (): Pair<ImageData | null> =>
-    [captureCameraFrame(videos.current[0]), captureCameraFrame(videos.current[1])];
+  const capture = () => selectedIds.map((_, index) => captureCameraFrame(videos.current[index]));
 
   useEffect(() => () => {
     request.current++;
@@ -83,7 +82,7 @@ export function OfflineCameraPairTest() {
       if (request.current !== id) return;
       setDevices(found);
       const calibrated = found.filter((device) => readCalibration(device.deviceId).length > 0);
-      setIds([calibrated[0]?.deviceId ?? "", calibrated[1]?.deviceId ?? ""]);
+      setIds([calibrated[0]?.deviceId ?? "", calibrated[1]?.deviceId ?? "", ""]);
       if (calibrated.length < 2) setMessage("Kalibriere zuerst zwei Kameras im Einzeltest.");
     } catch (error) {
       if (request.current === id) setMessage(error instanceof Error ? error.message : "Kameras konnten nicht geladen werden.");
@@ -98,7 +97,7 @@ export function OfflineCameraPairTest() {
     setMessage("");
     const id = request.current;
     try {
-      for (const [index, deviceId] of ids.entries()) {
+      for (const [index, deviceId] of selectedIds.entries()) {
         const stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: deviceId } }, audio: false });
         const video = videos.current[index];
         if (id !== request.current || !video) {
@@ -109,7 +108,7 @@ export function OfflineCameraPairTest() {
         video.srcObject = stream;
       }
       setActive(true);
-      setMessage("Warte auf beide Kamerabilder und speichere ein Vergleichsbild.");
+      setMessage("Warte auf die Kamerabilder und speichere ein Vergleichsbild.");
     } catch (error) {
       if (id !== request.current) return;
       stop();
@@ -121,8 +120,8 @@ export function OfflineCameraPairTest() {
 
   function takeBaseline() {
     const frames = capture();
-    if (!inBoth(frames)) {
-      setMessage("Die beiden Kamerabilder sind noch nicht bereit.");
+    if (!complete(frames)) {
+      setMessage("Die Kamerabilder sind noch nicht bereit.");
       return;
     }
     baseline.current = frames;
@@ -136,7 +135,7 @@ export function OfflineCameraPairTest() {
   function detect() {
     const before = baseline.current;
     const after = capture();
-    if (!before || !inBoth(after)) return;
+    if (!before || !complete(after)) return;
     if (after.some((frame, index) => frame.width !== before[index].width || frame.height !== before[index].height)) {
       baseline.current = null;
       setReady(false);
@@ -144,7 +143,7 @@ export function OfflineCameraPairTest() {
       return;
     }
     const assess = (index: number): ViewResult => {
-      const project = calibrateCamera(readCalibration(ids[index]));
+      const project = calibrateCamera(readCalibration(selectedIds[index]));
       const candidates = detectDartEndpoints(before[index], after[index]).map((point) => {
         const position = project?.(point);
         const hit = position && dartAtPoint(position.x * rings.doubleOuter, position.y * rings.doubleOuter);
@@ -153,20 +152,20 @@ export function OfflineCameraPairTest() {
       return { candidates, choice: candidates.length ? null : "no-marker" };
     };
     review.current = after;
-    setResults([assess(0), assess(1)]);
+    setResults(selectedIds.map((_, index) => assess(index)));
     setMessage("Wähle pro Kamera die sichtbare Spitze oder markiere, dass kein Kandidat passt.");
   }
 
   function choose(slot: number, choice: Choice) {
     if (!results) return;
-    setResults(slot === 0 ? [{ ...results[0], choice }, results[1]] : [results[0], { ...results[1], choice }]);
+    setResults(results.map((view, index) => index === slot ? { ...view, choice } : view));
   }
 
   function save() {
     const before = baseline.current;
     const after = review.current;
     if (!before || !after || !results || !suggestion || !validField || results.some((view) => view.choice === null) || examples.length >= 50) return;
-    const names = ids.map((id) => {
+    const names = selectedIds.map((id) => {
       const index = devices.findIndex((device) => device.deviceId === id);
       return cameraName(devices[index], index);
     });
@@ -179,11 +178,11 @@ export function OfflineCameraPairTest() {
     review.current = null;
     setResults(null);
     setActual("");
-    setMessage("Wurf gemerkt. Beide Vergleichsbilder sind für den nächsten Dart bereit.");
+    setMessage("Wurf gemerkt. Die Vergleichsbilder sind für den nächsten Dart bereit.");
   }
 
   function download() {
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 4, mode: "camera-pair", examples })], { type: "application/json" }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 5, mode: "camera-pair", examples })], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = "scuffed-darts-offline-kameravergleich.json";
@@ -193,32 +192,32 @@ export function OfflineCameraPairTest() {
 
   return (
     <section className="panel">
-      <h2>Zwei-Kamera-Vergleich</h2>
-      <p>Kalibriere beide Kameras vorher im Einzeltest. Nach jeder Bewertung dient dasselbe Bilderpaar als Vergleich für den nächsten Dart.</p>
+      <h2>Kameravergleich</h2>
+      <p>Kalibriere die Kameras vorher im Einzeltest. Nach jeder Bewertung dient dieselben Bilder als Vergleich für den nächsten Dart.</p>
       <div className="recent-visit-darts">
         {!active && <button type="button" disabled={busy} onClick={() => void discover()}>Kameras anzeigen</button>}
-        {!active && <button type="button" className="primary" disabled={busy || ids[0] === ids[1] || ids.some((id) => !readCalibration(id).length)}
-          onClick={() => void start()}>Beide Kameras öffnen</button>}
+        {!active && <button type="button" className="primary" disabled={busy || !ids[0] || !ids[1] || new Set(selectedIds).size !== selectedIds.length || selectedIds.some((id) => !readCalibration(id).length)}
+          onClick={() => void start()}>Kameras öffnen</button>}
         {active && <button type="button" onClick={stop}>Kameras schliessen</button>}
       </div>
       <div className="setup-grid">
         {ids.map((id, slot) => (
           <div key={slot}>
-            <label>Kamera {slot + 1}
+            <label>Kameraplatz {slot + 1}{slot === 2 ? " (optional)" : ""}
               <select value={id} disabled={active || busy} onChange={(event) => {
                 const selected = event.currentTarget.value;
-                setIds(slot === 0 ? [selected, ids[1]] : [ids[0], selected]);
+                setIds(ids.map((id, index) => index === slot ? selected : id));
               }}>
                 <option value="">Kamera wählen</option>
                 {devices.map((device, index) => <option key={device.deviceId} value={device.deviceId}
-                  disabled={ids[1 - slot] === device.deviceId || !readCalibration(device.deviceId).length}>
+                  disabled={ids.some((id, index) => index !== slot && id === device.deviceId) || !readCalibration(device.deviceId).length}>
                   {cameraName(device, index)}
                 </option>)}
               </select>
             </label>
-            <div className="offline-camera-frame" hidden={!active}>
+            <div className="offline-camera-frame" hidden={!active || !id}>
               <video autoPlay muted playsInline className="offline-camera-preview" ref={(video) => { videos.current[slot] = video; }} />
-              {results?.[slot].candidates.map(({ point, field }, index) => (
+              {results?.[slot]?.candidates.map(({ point, field }, index) => (
                 <button type="button" className="offline-tip-candidate" key={index}
                   aria-label={`Kandidat ${index + 1}, ${field ?? "ohne Wertung"}`}
                   aria-pressed={results[slot].choice === index}
@@ -226,7 +225,7 @@ export function OfflineCameraPairTest() {
                   onClick={() => choose(slot, index)}>{index + 1}</button>
               ))}
             </div>
-            {results && (
+            {results?.[slot] && (
               <div className="recent-visit-darts">
                 {results[slot].candidates.map(({ field }, index) => (
                   <button type="button" key={index} aria-pressed={results[slot].choice === index}
@@ -244,20 +243,20 @@ export function OfflineCameraPairTest() {
       {active && (
         <div className="recent-visit-darts">
           <button type="button" onClick={takeBaseline}>Vergleichsbilder speichern</button>
-          <button type="button" disabled={!ready || Boolean(results)} onClick={detect}>Dart in beiden Bildern suchen</button>
+          <button type="button" disabled={!ready || Boolean(results)} onClick={detect}>Dart in Kamerabildern suchen</button>
         </div>
       )}
       {results && (
         <form onSubmit={(event) => { event.preventDefault(); save(); }}>
           {suggestion?.status === "agreement" ? (
             <div className="recent-visit-darts">
-              <p>Gemeinsamer Vorschlag <strong>{suggestion.field}</strong> (Marker {suggestion.markers[0] + 1} und {suggestion.markers[1] + 1})</p>
+              <p>Gemeinsamer Vorschlag <strong>{suggestion.field}</strong> ({suggestion.support.map(({ camera, marker }) => `Platz ${camera + 1}, Marker ${marker + 1}`).join(" / ")})</p>
               <button type="button" onClick={() => setActual(suggestion.field)}>Vorschlag als Trefferfeld ?bernehmen</button>
             </div>
           ) : (
             <p>{suggestion?.status === "no-marker"
-              ? "Beide Kameras melden keine Marker. Pr?fe das tats?chliche Trefferfeld."
-              : "Kein eindeutiger gemeinsamer Vorschlag. Pr?fe beide Kamerabilder und gib das Trefferfeld ein."}</p>
+              ? "Kameras melden keine Marker. Pr?fe das tats?chliche Trefferfeld."
+              : "Kein eindeutiger gemeinsamer Vorschlag. Pr?fe die Kamerabilder und gib das Trefferfeld ein."}</p>
           )}
           <label>Echtes Trefferfeld
             <input value={actual} maxLength={4} placeholder="T19, S20, DB oder MISS" onChange={(event) => setActual(event.currentTarget.value)} />

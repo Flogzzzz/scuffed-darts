@@ -24,7 +24,7 @@ export function OfflineCameraTest() {
     <>
       <nav className="statistics-modes" aria-label="Offline-Kameratests">
         <button type="button" aria-pressed={!paired} onClick={() => setPaired(false)}>Einzelkamera</button>
-        <button type="button" aria-pressed={paired} onClick={() => setPaired(true)}>Zwei-Kamera-Vergleich</button>
+        <button type="button" aria-pressed={paired} onClick={() => setPaired(true)}>Kameravergleich</button>
       </nav>
       {paired ? <OfflineCameraPairTest /> : <SingleCameraTest />}
     </>
