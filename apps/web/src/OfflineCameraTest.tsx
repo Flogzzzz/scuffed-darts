@@ -71,6 +71,7 @@ export function OfflineCameraTest() {
   const [hasBaseline, setHasBaseline] = useState(false);
   const [candidates, setCandidates] = useState<DartPosition[]>([]);
   const [detectionStatus, setDetectionStatus] = useState("");
+  const [hasDetection, setHasDetection] = useState(false);
   const detectedFrames = useRef<{ before: ImageData; after: ImageData } | null>(null);
   const [manualTip, setManualTip] = useState<DartPosition | null>(null);
   const [selectedCandidate, setSelectedCandidate] = useState<{ number: number; field: string } | null>(null);
@@ -118,6 +119,7 @@ export function OfflineCameraTest() {
   function resetDetection() {
     baseline.current = null;
     detectedFrames.current = null;
+    setHasDetection(false);
     clearVerdict();
     setHasBaseline(false);
     setCandidates([]);
@@ -144,6 +146,7 @@ export function OfflineCameraTest() {
     }
     baseline.current = frame;
     detectedFrames.current = null;
+    setHasDetection(false);
     clearVerdict();
     setHasBaseline(true);
     setCandidates([]);
@@ -160,6 +163,7 @@ export function OfflineCameraTest() {
       return;
     }
     detectedFrames.current = { before: baseline.current, after: frame };
+    setHasDetection(true);
     clearVerdict();
     setHit(null);
     const points = detectDartEndpoints(baseline.current, frame);
@@ -320,7 +324,7 @@ export function OfflineCameraTest() {
               onClick={() => addExample(selectedCandidate ? "wrong" : candidates.length ? "manual" : "not-found")}>Diagnose merken</button>
           </div>
         )}
-        {!candidates.length && hasBaseline && detectedFrames.current && !manualTip && (
+        {!candidates.length && hasDetection && !manualTip && (
           <button type="button" disabled={examples.length >= 100} onClick={() => addExample("not-found")}>Kein Treffer merken</button>
         )}
         <div className="recent-visit-darts">
