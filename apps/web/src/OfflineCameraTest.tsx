@@ -102,8 +102,8 @@ export function OfflineCameraTest() {
       candidates, selectedCandidate: selectedCandidate?.number, predictedField: selectedCandidate?.field,
       verdict,
     }]);
-    resetDetection();
-    setDetectionStatus("Wurf gemerkt. Speichere für den nächsten Dart ein neues Vergleichsbild.");
+    prepareDetection(frames.after);
+    setDetectionStatus("Wurf gemerkt. Das Vergleichsbild für den nächsten Dart ist bereit.");
   }
 
   function downloadExamples() {
@@ -138,8 +138,7 @@ export function OfflineCameraTest() {
     return context.getImageData(0, 0, frame.width, frame.height);
   }
 
-  function prepareDetection() {
-    const frame = capture();
+  function prepareDetection(frame = capture()) {
     if (!frame) {
       setDetectionStatus("Das Kamerabild ist noch nicht bereit.");
       return;
@@ -303,10 +302,11 @@ export function OfflineCameraTest() {
         </div>
         <div className="recent-visit-darts">
           <button type="button" onClick={() => { setPoints([]); setCollecting(true); setHit(null); setNotice(""); resetDetection(); }}>Neu kalibrieren</button>
-          <button type="button" disabled={!project} onClick={prepareDetection}>Vergleichsbild speichern</button>
+          <button type="button" disabled={!project} onClick={() => prepareDetection()}>Vergleichsbild speichern</button>
           <button type="button" disabled={!hasBaseline} onClick={detect}>Dart suchen</button>
         </div>
         {detectionStatus && <p role="status">{detectionStatus}</p>}
+        <p>Speichere nach der Dartentnahme ein neues Vergleichsbild.</p>
         {selectedCandidate && !rejected && (
           <div className="recent-visit-darts">
             <button type="button" className="primary" disabled={examples.length >= 100} onClick={() => addExample("correct")}>Wertung stimmt</button>
