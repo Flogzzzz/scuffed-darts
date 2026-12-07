@@ -83,3 +83,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - X01 gruppiert Match, Spielregeln und Matchformat. Legs und Sets werden per Dropdown gewählt. Double Out hebt die 0 grün hervor, ohne eine frühere 100+-Animation erneut abzuspielen.
 - Nach dem X01-Game-Shot bleibt der Spielstand bis zur Dartentnahme sichtbar. Bei einem Matchgewinn durch einen Bot folgt die Übersicht nach rund 2,5 Sekunden.
 - Offline-Branch: USB-Kameras lassen sich ohne Autodarts im Browser einzeln testen. Vier Punkte kalibrieren die Perspektive, Klicks zeigen die lokal berechnete Wertung.
+- Die Offline-Kalibrierung bleibt lokal pro Kamera gespeichert. Eine neue Auswahl öffnet die Kamera und lädt ihre Kalibrierung automatisch.

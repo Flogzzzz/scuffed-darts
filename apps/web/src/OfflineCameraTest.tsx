@@ -5,6 +5,23 @@ import { VisitDartboard } from "./VisitDartboard";
 
 const landmarks = ["D20", "D6", "D3", "D11"];
 
+function calibrationKey(id: string) {
+  return `scuffed-darts.offline.calibration.${id}`;
+}
+
+function readCalibration(id: string): DartPosition[] {
+  if (!id) return [];
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(calibrationKey(id)) ?? "null");
+    if (!Array.isArray(saved) || saved.length !== 4) return [];
+    const valid = saved.every((point: DartPosition | null) => point && Number.isFinite(point.x) &&
+      Number.isFinite(point.y) && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1);
+    return valid && calibrateCamera(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
 export function OfflineCameraTest() {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deviceId, setDeviceId] = useState("");
@@ -12,6 +29,7 @@ export function OfflineCameraTest() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [points, setPoints] = useState<DartPosition[]>([]);
+  const [notice, setNotice] = useState("");
   const [hit, setHit] = useState<DartHit | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -31,15 +49,16 @@ export function OfflineCameraTest() {
     stream.current?.getTracks().forEach((track) => track.stop());
   }, []);
 
-  async function start() {
+  async function start(selectedId = deviceId) {
     stop();
     setBusy(true);
     setError("");
+    setNotice("");
     const id = request.current;
     try {
       if (!navigator.mediaDevices) throw new Error("Kamera benötigt localhost und Browserzugriff.");
       const next = await navigator.mediaDevices.getUserMedia({
-        video: deviceId ? { deviceId: { exact: deviceId } } : true,
+        video: selectedId ? { deviceId: { exact: selectedId } } : true,
         audio: false,
       });
       if (id !== request.current || !video.current) {
@@ -51,8 +70,11 @@ export function OfflineCameraTest() {
       const available = await navigator.mediaDevices.enumerateDevices();
       if (id !== request.current) return;
       setDevices(available.filter((device) => device.kind === "videoinput"));
-      setDeviceId(next.getVideoTracks()[0]?.getSettings().deviceId ?? "");
-      setPoints([]);
+      const actualId = next.getVideoTracks()[0]?.getSettings().deviceId ?? selectedId;
+      const previous = readCalibration(actualId);
+      setDeviceId(actualId);
+      setPoints(previous);
+      if (previous.length) setNotice("Gespeicherte Kalibrierung geladen.");
       setHit(null);
       setActive(true);
     } catch (failure) {
@@ -66,7 +88,16 @@ export function OfflineCameraTest() {
 
   function selectPoint(point: DartPosition) {
     if (points.length < 4) {
-      setPoints([...points, point]);
+      const next = [...points, point];
+      setPoints(next);
+      if (deviceId && calibrateCamera(next)) {
+        try {
+          localStorage.setItem(calibrationKey(deviceId), JSON.stringify(next));
+          setNotice("Kalibrierung für diese Kamera gespeichert.");
+        } catch {
+          setNotice("Kalibrierung ist nur für diese Sitzung verfügbar.");
+        }
+      }
       return;
     }
     const position = project?.(point);
@@ -83,8 +114,9 @@ export function OfflineCameraTest() {
         <label>
           Kamera
           <select value={deviceId} disabled={busy} onChange={(event) => {
-            stop();
-            setDeviceId(event.target.value);
+            const nextId = event.currentTarget.value;
+            setDeviceId(nextId);
+            void start(nextId);
           }}>
             <option value="">Standardkamera</option>
             {devices.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Kamera ${index + 1}`}</option>)}
@@ -97,6 +129,7 @@ export function OfflineCameraTest() {
       </div>
       {error && <p role="alert" className="offline">{error}</p>}
       <div hidden={!active}>
+        {notice && <p role="status" className="online">{notice}</p>}
         <p role="status">{points.length < 4
           ? `Klicke auf die Mitte des Felds ${landmarks[points.length]} genau am äusseren Doppelring.`
           : project ? "Klicke im Kamerabild auf eine Dartspitze oder ein Segment, um die lokale Wertung zu prüfen."
@@ -112,7 +145,7 @@ export function OfflineCameraTest() {
             {hit && <p role="status"><strong>{dartName(hit)}</strong> · {hit.segment * hit.multiplier} Punkte</p>}
           </div>
         </div>
-        <button type="button" onClick={() => { setPoints([]); setHit(null); }}>Neu kalibrieren</button>
+        <button type="button" onClick={() => { setPoints([]); setHit(null); setNotice(""); }}>Neu kalibrieren</button>
       </div>
     </section>
   );
