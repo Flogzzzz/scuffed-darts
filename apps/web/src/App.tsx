@@ -5,6 +5,7 @@ import { DartFields } from "./DartFields";
 import { VisitDartboard } from "./VisitDartboard";
 import { BullOffView, type BullOffState, type BullThrowCorrection } from "./BullOffView";
 import { LiveMatchStatistics } from "./LiveMatchStatistics";
+import { ScoreCelebration } from "./ScoreCelebration";
 import { BoardControls } from "./BoardControls";
 import { IconButton } from "./IconButton";
 import { AroundTheCock, type AroundMode, type AroundState } from "./AroundTheCock";
@@ -166,6 +167,7 @@ function App() {
         : game ? game.history.reduce((total, visit) => total + visit.darts.length, 0) + (game.finished ? 0 : game.currentVisit.darts.length) : 0;
   const flash = usePlayFeedback(feedbackId, dartCount, scoringIndex,
     !bullOff && !lastScoringVisit?.bust ? lastScoringVisit?.total : undefined);
+  const celebration = flash && <ScoreCelebration key={flash.key} score={flash.score} />;
   const setupOpen = screen === "x01" && (!game || checkoutPractice || showSetup);
   const profilesOpen = screen === "players" || screen === "statistics";
   const trainingSetup = screen === "121" || screen === "around" || screen === "random-checkout";
@@ -756,6 +758,7 @@ function App() {
       {screen === "121" && (
         <>
           <Training121
+            celebration={celebration}
             training={game?.training}
             visit={game?.currentVisit}
             remaining={game?.players[0]?.remaining}
@@ -773,6 +776,7 @@ function App() {
       {screen === "random-checkout" && (
         <>
           <RandomCheckout
+            celebration={celebration}
             training={game?.randomCheckout}
             result={randomCheckoutResult}
             visit={game?.currentVisit}
@@ -1048,7 +1052,10 @@ function App() {
               botTurn={Boolean(game.botPlayerIds?.includes(bullOff.playerIndex))} apiConnected={apiConnected}
               onConfirm={(correction) => confirmBullThrow(game.matchId!, bullOff.visitIndex, correction)} />
           ) : game.finished ? (
-            <MatchSummary players={game.players} winnerId={game.winnerId} history={game.history} />
+            <div className="game-scoring">
+              <MatchSummary players={game.players} winnerId={game.winnerId} history={game.history} />
+              {celebration}
+            </div>
           ) : (
             <div className="game-layout">
               <div className="panel game-board">
@@ -1056,6 +1063,7 @@ function App() {
                   onEdit={game.matchId && !botTurn ? editCurrentDart : undefined} />
               </div>
               <div className="game-scoring">
+              {celebration}
               <section className="players">
                 {game.players.map((player, index) => {
                   const active = index === game.activePlayerIndex;
@@ -1193,11 +1201,6 @@ function App() {
           </div>
         </>
       )}
-
-      {flash && <output key={flash.key} className="score-flash" aria-label={`${flash.score} Punkte`}
-        style={{ color: flash.score <= 140
-          ? `color-mix(in srgb, var(--score-medium) ${(flash.score - 100) * 2.5}%, var(--score-low))`
-          : `color-mix(in srgb, var(--score-high) ${(flash.score - 140) * 2.5}%, var(--score-medium))` }}>{flash.score}</output>}
 
       <footer>SCUFFED DARTS · LOCAL DEVELOPMENT · v0.1.0</footer>
     </main>

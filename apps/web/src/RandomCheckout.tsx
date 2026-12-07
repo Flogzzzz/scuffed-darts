@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { TrainingPlayer } from "./AroundTheCock";
 import { CheckoutTrainingView, type CheckoutVisit } from "./CheckoutTrainingView";
 import type { DartHit } from "./dartboard";
@@ -26,6 +26,7 @@ export interface RandomCheckoutState extends RandomCheckoutResult {
 }
 
 interface Props {
+  celebration?: ReactNode;
   training?: RandomCheckoutState;
   result: RandomCheckoutResult | null;
   visit?: CheckoutVisit;
@@ -38,7 +39,7 @@ interface Props {
   onEditDart: (index: number, dart: DartHit | null) => void;
 }
 
-export function RandomCheckout({ training, result, visit, remaining, checkout, apiConnected, profiles, onStart, onStop, onEditDart }: Props) {
+export function RandomCheckout({ training, result, visit, remaining, checkout, apiConnected, profiles, onStart, onStop, onEditDart, celebration }: Props) {
   const [visits, setVisits] = useState(3);
   const [selected, setSelected] = useState<CheckoutRange[]>(["allFinishes"]);
   const [playerId, setPlayerId] = useState("");
@@ -71,6 +72,7 @@ export function RandomCheckout({ training, result, visit, remaining, checkout, a
         : null;
     return (
       <CheckoutTrainingView
+        celebration={celebration}
         title="RandomAh Checkout"
         target={training.target}
         visits={training.visits}

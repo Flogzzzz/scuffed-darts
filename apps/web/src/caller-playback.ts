@@ -8,25 +8,27 @@ function createDartImpact(audio: AudioContext) {
   const rate = audio.sampleRate;
   const buffer = audio.createBuffer(1, Math.ceil(rate * 0.075), rate);
   const samples = buffer.getChannelData(0);
-  const contactFilter = 1 - Math.exp(-2 * Math.PI * 3600 / rate);
-  const bodyFilter = 1 - Math.exp(-2 * Math.PI * 780 / rate);
-  let filteredNoise = 0;
-  let lowNoise = 0;
+  const fibreFilter = 1 - Math.exp(-2 * Math.PI * 2400 / rate);
+  const boardFilter = 1 - Math.exp(-2 * Math.PI * 460 / rate);
+  let fibreNoise = 0;
+  let boardNoise = 0;
+  let dc = 0;
   let peak = 0;
 
   for (let index = 0; index < samples.length; index++) {
     const time = index / rate;
-    filteredNoise += contactFilter * (2 * Math.random() - 1 - filteredNoise);
-    lowNoise += bodyFilter * (filteredNoise - lowNoise);
-    const contact = 0.62 * (filteredNoise - lowNoise) * Math.exp(-time / 0.004);
-    const board = 0.24 * lowNoise * Math.exp(-time / 0.013)
-      + 0.16 * Math.sin(2 * Math.PI * 220 * time) * Math.exp(-time / 0.011);
+    const noise = 2 * Math.random() - 1;
+    fibreNoise += fibreFilter * (noise - fibreNoise);
+    boardNoise += boardFilter * (noise - boardNoise);
+    dc += 0.005 * (boardNoise - dc);
+    const contact = 0.38 * fibreNoise * Math.exp(-time / 0.0028);
+    const board = 0.85 * (boardNoise - dc) * Math.exp(-time / 0.0085);
     const attack = Math.min(1, time / 0.00045);
     const tail = Math.min(1, (samples.length - index - 1) / (rate * 0.005));
     samples[index] = (contact + board) * attack * tail;
     peak = Math.max(peak, Math.abs(samples[index]));
   }
-  const level = 0.68 / peak;
+  const level = 0.68 / (peak || 1);
   for (let index = 0; index < samples.length; index++) samples[index] *= level;
   return buffer;
 }

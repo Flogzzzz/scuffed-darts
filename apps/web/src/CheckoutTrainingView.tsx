@@ -12,6 +12,7 @@ export interface CheckoutVisit {
 }
 
 interface Props {
+  celebration?: ReactNode;
   title: string;
   target: number;
   visits: number;
@@ -30,12 +31,13 @@ interface Props {
 
 export function CheckoutTrainingView({
   title, target, visits, visitsLeft, details, notice, visit, remaining, checkout,
-  apiConnected, busy, error, onStop, onEditDart,
+  apiConnected, busy, error, onStop, onEditDart, celebration,
 }: Props) {
   return (
     <div className="training-session game-layout">
       <div className="panel game-board"><VisitDartboard darts={visit.darts} disabled={!apiConnected || busy} onEdit={onEditDart} /></div>
       <div className="game-scoring">
+      {celebration}
       <section className="panel training-score" aria-labelledby="training-heading">
         <h2 id="training-heading">{title}</h2>
         <dl className="training-details">

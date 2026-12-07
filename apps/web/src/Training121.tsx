@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { CheckoutTrainingView, type CheckoutVisit } from "./CheckoutTrainingView";
 import type { TrainingPlayer } from "./AroundTheCock";
 import type { DartHit } from "./dartboard";
@@ -15,6 +15,7 @@ export interface Training121State {
 }
 
 interface Props {
+  celebration?: ReactNode;
   training?: Training121State;
   visit?: CheckoutVisit;
   remaining?: number;
@@ -44,7 +45,7 @@ function trainingNotice(training: Training121State) {
   }
 }
 
-export function Training121({ training, visit, remaining, checkout, apiConnected, profiles, onStart, onStop, onEditDart }: Props) {
+export function Training121({ training, visit, remaining, checkout, apiConnected, profiles, onStart, onStop, onEditDart, celebration }: Props) {
   const [visits, setVisits] = useState(3);
   const [mode, setMode] = useState<CheckpointMode>("full");
   const [playerId, setPlayerId] = useState("");
@@ -109,6 +110,7 @@ export function Training121({ training, visit, remaining, checkout, apiConnected
 
   return (
     <CheckoutTrainingView
+        celebration={celebration}
       title="121-Training"
       target={training.target}
       visits={training.visits}
