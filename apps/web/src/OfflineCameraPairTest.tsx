@@ -1,19 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import { dartAtPoint, dartName, rings, type DartPosition } from "./dartboard";
+import { dartAtPoint, dartName, rings } from "./dartboard";
 import { calibrateCamera } from "./offline-calibration";
 import { detectDartEndpoints } from "./offline-detection";
 import { captureCameraFrame, differenceImage, readCalibration } from "./offline-camera-tools";
+
+import { suggestCameraHit, type CameraCandidate } from "./offline-camera-suggestion";
 
 type Pair<T> = [T, T];
 type Choice = number | "no-marker" | null;
 
 interface ViewResult {
-  candidates: { point: DartPosition; field: string | null }[];
+  candidates: CameraCandidate[];
   choice: Choice;
 }
 
 interface Example {
   actual: string;
+  suggestion: ReturnType<typeof suggestCameraHit>;
   views: { camera: string; difference: string; width: number; height: number; view: ViewResult }[];
 }
 
@@ -40,6 +43,7 @@ export function OfflineCameraPairTest() {
   const baseline = useRef<Pair<ImageData> | null>(null);
   const review = useRef<Pair<ImageData> | null>(null);
   const request = useRef(0);
+  const suggestion = results && suggestCameraHit(results[0].candidates, results[1].candidates);
   const field = actual.trim().toUpperCase();
   const validField = /^(?:[SDT](?:[1-9]|1\d|20)|SB|DB|MISS)$/.test(field);
   const capture = (): Pair<ImageData | null> =>
@@ -144,7 +148,7 @@ export function OfflineCameraPairTest() {
       const candidates = detectDartEndpoints(before[index], after[index]).map((point) => {
         const position = project?.(point);
         const hit = position && dartAtPoint(position.x * rings.doubleOuter, position.y * rings.doubleOuter);
-        return { point, field: position ? hit ? dartName(hit) : "MISS" : null };
+        return { point, position: position ?? null, field: position ? hit ? dartName(hit) : "MISS" : null };
       });
       return { candidates, choice: candidates.length ? null : "no-marker" };
     };
@@ -161,7 +165,7 @@ export function OfflineCameraPairTest() {
   function save() {
     const before = baseline.current;
     const after = review.current;
-    if (!before || !after || !results || !validField || results.some((view) => view.choice === null) || examples.length >= 50) return;
+    if (!before || !after || !results || !suggestion || !validField || results.some((view) => view.choice === null) || examples.length >= 50) return;
     const names = ids.map((id) => {
       const index = devices.findIndex((device) => device.deviceId === id);
       return cameraName(devices[index], index);
@@ -170,7 +174,7 @@ export function OfflineCameraPairTest() {
       camera: names[index], width: before[index].width, height: before[index].height,
       difference: differenceImage(before[index], after[index]) ?? "", view,
     }));
-    setExamples((previous) => [...previous, { actual: field, views }]);
+    setExamples((previous) => [...previous, { actual: field, suggestion, views }]);
     baseline.current = after;
     review.current = null;
     setResults(null);
@@ -179,7 +183,7 @@ export function OfflineCameraPairTest() {
   }
 
   function download() {
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 3, mode: "camera-pair", examples })], { type: "application/json" }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 4, mode: "camera-pair", examples })], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = "scuffed-darts-offline-kameravergleich.json";
@@ -245,6 +249,16 @@ export function OfflineCameraPairTest() {
       )}
       {results && (
         <form onSubmit={(event) => { event.preventDefault(); save(); }}>
+          {suggestion?.status === "agreement" ? (
+            <div className="recent-visit-darts">
+              <p>Gemeinsamer Vorschlag <strong>{suggestion.field}</strong> (Marker {suggestion.markers[0] + 1} und {suggestion.markers[1] + 1})</p>
+              <button type="button" onClick={() => setActual(suggestion.field)}>Vorschlag als Trefferfeld ?bernehmen</button>
+            </div>
+          ) : (
+            <p>{suggestion?.status === "no-marker"
+              ? "Beide Kameras melden keine Marker. Pr?fe das tats?chliche Trefferfeld."
+              : "Kein eindeutiger gemeinsamer Vorschlag. Pr?fe beide Kamerabilder und gib das Trefferfeld ein."}</p>
+          )}
           <label>Echtes Trefferfeld
             <input value={actual} maxLength={4} placeholder="T19, S20, DB oder MISS" onChange={(event) => setActual(event.currentTarget.value)} />
           </label>
