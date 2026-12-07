@@ -119,7 +119,7 @@ test("bull-off accepts a selected position for both an unrecognised and a correc
   assert.deepEqual(result.json().currentVisit.darts, []);
 });
 
-test("board coordinates follow the dart and are removed when its scoring field is corrected", async (t) => {
+test("board coordinates follow the dart and correction keeps the selected position when provided", async (t) => {
   const app = Fastify();
   t.after(() => app.close());
   await app.register(gameRoutes);
@@ -136,6 +136,12 @@ test("board coordinates follow the dart and are removed when its scoring field i
   } });
   assert.equal(response.statusCode, 200);
   assert.equal(getGameState()?.currentVisit.darts[0].position, undefined);
+  const clickedPosition = { x: 0.01, y: -0.74 };
+  const corrected = await app.inject({ method: "POST", url: "/api/game/correct", payload: {
+    index: 0, dart: { segment: 20, multiplier: 1, position: clickedPosition },
+  } });
+  assert.equal(corrected.statusCode, 200);
+  assert.deepEqual(getGameState()?.currentVisit.darts[0].position, clickedPosition);
 });
 
 test("Cricket shares the board, counts repeated hits and changes players on takeout", async (t) => {

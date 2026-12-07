@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { DartCorrectionContext } from "./dart-correction-context";
 import { boardRadius, boardPointAtPointer, dartAtPoint, dartName, drawBoard, rings, sameDart, sectorAngle, segmentOrder, type DartHit, type DartPosition } from "./dartboard";
 
@@ -19,16 +19,33 @@ interface Props {
   disabled: boolean;
   onEdit?: (index: number, dart: DartHit) => void;
   onSelectPosition?: (position: DartPosition) => void;
+  camera?: boolean;
 }
 
-export function VisitDartboard({ darts, disabled, onEdit, onSelectPosition }: Props) {
+export function VisitDartboard({ darts, disabled, onEdit, onSelectPosition, camera = true }: Props) {
   const renderCorrection = useContext(DartCorrectionContext);
   return renderCorrection
-    ? renderCorrection((selection, onSelect) => <BoardDisplay darts={darts} disabled={disabled} selection={selection} onSelect={onSelect} />)
-    : <BoardDisplay darts={darts} disabled={disabled} onEdit={onEdit} onSelectPosition={onSelectPosition} />;
+    ? renderCorrection((selection, onSelect) => <BoardDisplay darts={darts} disabled={disabled} selection={selection} onSelect={onSelect} camera={camera} />)
+    : <BoardDisplay darts={darts} disabled={disabled} onEdit={onEdit} onSelectPosition={onSelectPosition} camera={camera} />;
 }
 
-function BoardDisplay({ darts, disabled, onEdit, onSelectPosition, selection = null, onSelect }: Props & {
+function BoardCamera() {
+  const [failed, setFailed] = useState(false);
+  const [offset, setOffset] = useState(50);
+  if (failed) return null;
+  return (
+    <div className="visit-board-camera" aria-hidden="true">
+      <img src="/api/autodarts/board-camera" alt="" style={{ transform: `translate(-${offset}%, -50%)` }}
+        onLoad={({ currentTarget: image }) => {
+          // The calibrated feed arranges square images side by side.
+          const cameras = Math.max(1, Math.round(image.naturalWidth / image.naturalHeight));
+          if (Number.isFinite(cameras)) setOffset((Math.floor((cameras - 1) / 2) + 0.5) / cameras * 100);
+        }} onError={() => setFailed(true)} />
+    </div>
+  );
+}
+
+function BoardDisplay({ darts, disabled, onEdit, onSelectPosition, selection = null, onSelect, camera }: Props & {
   selection?: DartHit | null;
   onSelect?: (dart: DartHit) => void;
 }) {
@@ -63,9 +80,15 @@ function BoardDisplay({ darts, disabled, onEdit, onSelectPosition, selection = n
             onSelectPosition({ x: x / rings.doubleOuter, y: y / rings.doubleOuter });
           } else {
             const hit = dartAtPoint(x, y);
-            if (hit) onSelect?.(hit);
+            if (hit) onSelect?.({ ...hit, position: { x: x / rings.doubleOuter, y: y / rings.doubleOuter } });
           }
         }) : undefined} />
+      {camera && <BoardCamera />}
+      {selection?.position && (
+        <span className="visit-board-selection" aria-hidden="true"
+          style={{ left: `${50 + selection.position.x * rings.doubleOuter / (2 * boardRadius) * 100}%`,
+            top: `${50 + selection.position.y * rings.doubleOuter / (2 * boardRadius) * 100}%` }} />
+      )}
       {markers.map(({ dart, indices }) => {
         const { x, y } = markerPosition(dart);
         return (

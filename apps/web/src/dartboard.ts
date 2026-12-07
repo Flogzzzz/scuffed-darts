@@ -44,7 +44,8 @@ export function boardPointAtPointer(bounds: DOMRect, clientX: number, clientY: n
 
 export function dartAtBoardPointer(bounds: DOMRect, clientX: number, clientY: number) {
   const { x, y } = boardPointAtPointer(bounds, clientX, clientY);
-  return dartAtPoint(x, y);
+  const hit = dartAtPoint(x, y);
+  return hit && { ...hit, position: { x: x / rings.doubleOuter, y: y / rings.doubleOuter } };
 }
 
 export function dartName(dart: DartHit) {

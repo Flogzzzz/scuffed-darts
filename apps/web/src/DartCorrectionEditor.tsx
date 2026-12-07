@@ -84,7 +84,8 @@ export function DartCorrectionEditor({ dartIndex, expected, canSave, saving, err
       </div>
       {error && <p className="offline" role="alert">{error}</p>}
       <div className="recent-visit-darts">
-        <button type="button" className="primary" disabled={!canSave || saving || !selection || Boolean(expected && sameDart(selection, expected))}
+            <button type="button" className="primary" disabled={!canSave || saving || !selection ||
+              Boolean(expected && sameDart(selection, expected) && !selection.position)}
           onClick={() => { if (selection) onConfirm(selection); }}>
           {saving ? "Speichert …" : "Änderung bestätigen"}
         </button>

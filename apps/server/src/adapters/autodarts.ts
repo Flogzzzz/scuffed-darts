@@ -20,6 +20,10 @@ interface AutodartsState {
 
 const autodartsUrl = "http://127.0.0.1:3180";
 
+export function getCalibratedBoardStream(signal: AbortSignal) {
+  return fetch(`${autodartsUrl}/api/streams/calibration`, { signal });
+}
+
 export async function getAutodartsState(): Promise<AutodartsState> {
   const response = await fetch(
     `${autodartsUrl}/api/state`,

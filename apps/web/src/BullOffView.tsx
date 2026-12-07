@@ -96,7 +96,7 @@ export function BullOffView({ state, players, botTurn, apiConnected, onConfirm }
       <div className="bull-layout">
         {playerDistances(0, split)}
         <div className="panel game-board">
-          <VisitDartboard darts={shownDart ? [shownDart] : []} disabled={controlsDisabled}
+          <VisitDartboard camera={!botTurn} darts={shownDart ? [shownDart] : []} disabled={controlsDisabled}
             onSelectPosition={editing && !botTurn ? setPosition : undefined}
             onEdit={state.dart && !editing && !botTurn ? () => setEditing(true) : undefined} />
         </div>

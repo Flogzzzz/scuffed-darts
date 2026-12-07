@@ -67,6 +67,8 @@ const aroundConfig = z.object({
 const correctionDart = z.object({
   segment: z.number().int(),
   multiplier: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
+  position: z.object({ x: z.number(), y: z.number() })
+    .refine(({ x, y }) => Math.hypot(x, y) <= 1.18).optional(),
 });
 const correction = z.union([
   z.object({ index: z.number().int().nonnegative(), dart: correctionDart }),

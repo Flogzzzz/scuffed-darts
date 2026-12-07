@@ -1059,7 +1059,7 @@ function App() {
           ) : (
             <div className="game-layout">
               <div className="panel game-board">
-                <VisitDartboard darts={game.currentVisit.darts} disabled={!apiConnected || savingCorrection || endingManualVisit}
+                <VisitDartboard camera={!botTurn} darts={game.currentVisit.darts} disabled={!apiConnected || savingCorrection || endingManualVisit}
                   onEdit={game.matchId && !botTurn ? editCurrentDart : undefined} />
               </div>
               <div className="game-scoring">
