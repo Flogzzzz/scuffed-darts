@@ -71,3 +71,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Beim Ausbullen steht die Scheibe zwischen den Distanzen. Spieler können ihren ersten Dart anhand seiner Position auf der Scheibe korrigieren oder nachtragen.
 - Beim Ausbullen nutzt die Scheibe den breiten Mittelbereich und bleibt durch Fensterhöhe und Spaltenbreite begrenzt.
 - Die kompakten Board-Symboltasten stehen oben rechts neben dem Status. In X01 sind «Neues Spiel» und «Spiel beenden» als grössere Symboltasten unten erreichbar.
+- Die Matchstatistik-Kachel lässt sich flächig öffnen und schliessen. Wurftöne bestätigen neue Darts, der X01-Caller nennt den Matchsieger und 100+-Aufnahmen erscheinen kurz mit einstellbarem Farbverlauf.

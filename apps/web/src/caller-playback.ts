@@ -2,6 +2,23 @@ import type { CallerCue } from "./caller-events";
 import { loadCallerClip } from "./caller-storage";
 
 let context: AudioContext | undefined;
+
+export function playDartFeedback(count: number) {
+  if (context?.state !== "running") return;
+  for (let index = 0; index < Math.min(count, 3); index++) {
+    const start = context.currentTime + index * 0.075;
+    const tone = context.createOscillator();
+    const volume = context.createGain();
+    tone.frequency.setValueAtTime(680, start);
+    tone.frequency.exponentialRampToValueAtTime(330, start + 0.045);
+    volume.gain.setValueAtTime(0.065, start);
+    volume.gain.exponentialRampToValueAtTime(0.001, start + 0.055);
+    tone.connect(volume).connect(context.destination);
+    tone.start(start);
+    tone.stop(start + 0.06);
+    tone.onended = () => { tone.disconnect(); volume.disconnect(); };
+  }
+}
 let source: AudioBufferSourceNode | undefined;
 let queue = Promise.resolve();
 let playbackId = 0;

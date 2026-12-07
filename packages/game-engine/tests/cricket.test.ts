@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import { CricketEngine, type Dart } from "../src";
 
 describe("Cricket", () => {
+  it("counts actual darts across a partial visit without counting corrections twice", () => {
+    const game = new CricketEngine(["Alex", "Sam"]);
+    game.throwDart({ segment: 20, multiplier: 1 });
+    game.correctDart(0, { segment: 19, multiplier: 1 });
+    game.endVisit();
+    expect(game.snapshot().dartsThrown).toBe(1);
+    game.throwDart({ segment: 20, multiplier: 1 });
+    expect(game.snapshot().dartsThrown).toBe(2);
+  });
   it("scores only excess marks and only while the opponent has the target open", () => {
     const game = new CricketEngine(["Alex", "Sam"]);
     game.throwDart({ segment: 20, multiplier: 2 });

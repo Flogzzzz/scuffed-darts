@@ -36,7 +36,11 @@ export function LiveMatchStatistics({ players, history, currentVisit }: Props) {
   const rates = player && scoringRates(player.statistics);
 
   return (
-    <details className="panel live-match-statistics" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details className="panel live-match-statistics" onToggle={(event) => setOpen(event.currentTarget.open)} onClick={(event) => {
+      if (event.target instanceof Element && !event.target.closest("summary, label, select, option, button, a")) {
+        event.currentTarget.open = !event.currentTarget.open;
+      }
+    }}>
       <summary>Matchstatistiken und Heatmap</summary>
       {open && rates && (
         <>

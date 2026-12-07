@@ -15,6 +15,7 @@ export class CricketEngine {
   private darts: Dart[] = [];
   private activePlayerIndex = 0;
   private visitIndex = 0;
+  private completedDarts = 0;
   private winnerIndex: number | null = null;
   private visitStart: CricketPlayer[];
   private finished = false;
@@ -36,6 +37,7 @@ export class CricketEngine {
     return {
       players: this.copyPlayers(),
       darts: [...this.darts],
+      dartsThrown: this.completedDarts + this.darts.length,
       activePlayerIndex: this.activePlayerIndex,
       visitPoints: this.players[this.activePlayerIndex].points - this.visitStart[this.activePlayerIndex].points,
       visitIndex: this.visitIndex,
@@ -77,6 +79,7 @@ export class CricketEngine {
       return this.visitIndex;
     }
     if (this.winnerIndex === null && this.darts.length > 0) {
+      this.completedDarts += this.darts.length;
       this.activePlayerIndex = 1 - this.activePlayerIndex;
       this.darts = [];
       this.visitIndex++;

@@ -8,6 +8,7 @@ const targets = [20, 19, 18, 17, 16, 15, 25] as const;
 export interface CricketState {
   matchId: string;
   visitIndex: number;
+  dartsThrown: number;
   visitPoints: number;
   players: { name: string; points: number; marks: Record<typeof targets[number], number> }[];
   activePlayerIndex: number;

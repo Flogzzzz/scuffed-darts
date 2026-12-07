@@ -14,6 +14,7 @@ import { PlayerStatistics } from "./PlayerStatistics";
 import { PlayerStatsBanner, type LocalPlayer } from "./PlayerStatsBanner";
 import { ThemeSettings } from "./ThemeSettings";
 import { useCaller } from "./useCaller";
+import { usePlayFeedback } from "./usePlayFeedback";
 import type { CallerActivity } from "./caller-events";
 import { Training121, type Training121State } from "./Training121";
 import { RandomCheckout, type RandomCheckoutResult, type RandomCheckoutState } from "./RandomCheckout";
@@ -146,6 +147,16 @@ function App() {
     slot: bullOff.playerIndex + 1,
   } : null;
   const caller = useCaller(checkoutPractice || bullOff ? null : game, callerActivity);
+  const currentScoringVisit = game && !game.finished && game.currentVisit.completed ? game.currentVisit : undefined;
+  const lastScoringVisit = currentScoringVisit ?? game?.history.at(-1);
+  const scoringIndex = (game?.history.length ?? 0) - (currentScoringVisit ? 0 : 1);
+  const feedbackId = bullOff ? `${game?.matchId}:bull` : game?.matchId ?? cricket?.matchId ?? around?.matchId;
+  const dartCount = bullOff ? bullOff.visitIndex + Number(Boolean(bullOff.dart))
+    : cricket ? cricket.dartsThrown
+      : around ? around.dartsThrown
+        : game ? game.history.reduce((total, visit) => total + visit.darts.length, 0) + (game.finished ? 0 : game.currentVisit.darts.length) : 0;
+  const flash = usePlayFeedback(feedbackId, dartCount, scoringIndex,
+    !bullOff && !lastScoringVisit?.bust ? lastScoringVisit?.total : undefined);
   const setupOpen = screen === "x01" && (!game || checkoutPractice || showSetup);
   const profilesOpen = screen === "players" || screen === "statistics";
   const trainingSetup = screen === "121" || screen === "around" || screen === "random-checkout";
@@ -1154,6 +1165,11 @@ function App() {
           </div>
         </>
       )}
+
+      {flash && <output key={flash.key} className="score-flash" aria-label={`${flash.score} Punkte`}
+        style={{ color: flash.score <= 140
+          ? `color-mix(in srgb, var(--score-medium) ${(flash.score - 100) * 2.5}%, var(--score-low))`
+          : `color-mix(in srgb, var(--score-high) ${(flash.score - 140) * 2.5}%, var(--score-medium))` }}>{flash.score}</output>}
 
       <footer>SCUFFED DARTS · LOCAL DEVELOPMENT · v0.1.0</footer>
     </main>

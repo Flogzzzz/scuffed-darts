@@ -11,6 +11,17 @@ const themes = [
 
 type Theme = typeof themes[number]["id"];
 const storageKey = "scuffed-darts.theme";
+const scoreDefaults = ["#28d780", "#ffda34", "#f52c36"];
+const scoreAnchors = ["100 Punkte", "140 Punkte", "180 Punkte"];
+const scoreColorKey = "scuffed-darts.score-colors";
+
+function savedScoreColors(): string[] {
+  try {
+    const colors: unknown = JSON.parse(window.localStorage.getItem(scoreColorKey) ?? "null");
+    if (Array.isArray(colors) && colors.length === 3 && colors.every((color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color))) return colors;
+  } catch { /* Use the defaults when storage is unavailable. */ }
+  return scoreDefaults;
+}
 
 function savedTheme(): Theme {
   try {
@@ -23,7 +34,8 @@ function savedTheme(): Theme {
 
 export function ThemeSettings({ caller, names }: { caller: ReturnType<typeof useCaller>; names: string[] }) {
   const [selected, setSelected] = useState(savedTheme);
-  const [section, setSection] = useState<"theme" | "caller">("theme");
+  const [section, setSection] = useState<"theme" | "caller" | "scores">("theme");
+  const [scoreColors, setScoreColors] = useState(savedScoreColors);
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -35,6 +47,13 @@ export function ThemeSettings({ caller, names }: { caller: ReturnType<typeof use
       // The theme still applies for this session when storage is unavailable.
     }
   }, [selected]);
+
+  useLayoutEffect(() => {
+    ["low", "medium", "high"].forEach((stop, index) => {
+      document.documentElement.style.setProperty(`--score-${stop}`, scoreColors[index]);
+    });
+    try { window.localStorage.setItem(scoreColorKey, JSON.stringify(scoreColors)); } catch { /* Session only. */ }
+  }, [scoreColors]);
 
   return (
     <>
@@ -49,6 +68,7 @@ export function ThemeSettings({ caller, names }: { caller: ReturnType<typeof use
         <nav className="statistics-modes settings-sections" aria-label="Einstellungsbereiche">
           <button type="button" aria-pressed={section === "theme"} onClick={() => setSection("theme")}>Farbschema</button>
           <button type="button" aria-pressed={section === "caller"} onClick={() => setSection("caller")}>Caller</button>
+          <button type="button" aria-pressed={section === "scores"} onClick={() => setSection("scores")}>100+ Farben</button>
         </nav>
         {section === "theme" ? (
           <fieldset className="theme-options">
@@ -69,6 +89,21 @@ export function ThemeSettings({ caller, names }: { caller: ReturnType<typeof use
                 </span>
               </label>
             ))}
+          </fieldset>
+        ) : section === "scores" ? (
+          <fieldset className="theme-options">
+            <legend>Farbverlauf für 100+ Aufnahmen</legend>
+            {scoreColors.map((color, index) => (
+              <label className="score-color-option" key={scoreAnchors[index]}>
+                {scoreAnchors[index]}
+                <input type="color" value={color} onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  setScoreColors((previous) => previous.map((item, slot) => slot === index ? value : item));
+                }} />
+              </label>
+            ))}
+            <div className="score-color-preview" aria-hidden="true" />
+            <button type="button" onClick={() => setScoreColors(scoreDefaults)}>Standardfarben wiederherstellen</button>
           </fieldset>
         ) : open && <CallerSettings caller={caller} names={names} />}
         <form method="dialog" className="actions">

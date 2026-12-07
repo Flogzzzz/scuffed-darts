@@ -19,7 +19,7 @@ interface CallerMatch {
 
 type Call =
   | { type: "score"; score: number; bust: boolean }
-  | { type: "shot"; leg: number; result: "leg" | "set" | "match" }
+  | { type: "shot"; leg: number; result: "leg" | "set" | "match"; player?: string; slot?: number }
   | { type: "require"; player: string; slot: number; remaining: number }
   | { type: "opening"; leg: number; player: string; slot: number };
 
@@ -54,6 +54,12 @@ export function callerEvents(previous: CallerMatch | null, current: CallerMatch)
     return { playerLegs, playerSets, wonSet, wonMatch };
   }
 
+  function shot(playerId: number, wonSet: boolean, wonMatch: boolean): Call {
+    const index = current.players.findIndex((player) => player.id === playerId);
+    return { type: "shot", leg, result: wonMatch ? "match" : wonSet ? "set" : "leg",
+      player: current.players[index]?.name, slot: index + 1 };
+  }
+
   current.history.forEach((visit, index) => {
     const isNew = index >= firstNewVisit;
     const needsCall = isNew && !(index === firstNewVisit && sameVisit(visit));
@@ -63,7 +69,7 @@ export function callerEvents(previous: CallerMatch | null, current: CallerMatch)
     }
 
     const { playerLegs, playerSets, wonSet, wonMatch } = checkoutResult(visit.playerId);
-    if (needsCall) events.push({ type: "shot", leg, result: wonMatch ? "match" : wonSet ? "set" : "leg" });
+    if (needsCall) events.push(shot(visit.playerId, wonSet, wonMatch));
     if (wonMatch) return;
 
     if (wonSet) {
@@ -82,7 +88,7 @@ export function callerEvents(previous: CallerMatch | null, current: CallerMatch)
     (firstNewVisit !== current.history.length || !sameVisit(pending))) {
     if (pending.checkout) {
       const { wonSet, wonMatch } = checkoutResult(pending.playerId);
-      events.push({ type: "shot", leg, result: wonMatch ? "match" : wonSet ? "set" : "leg" });
+      events.push(shot(pending.playerId, wonSet, wonMatch));
     } else {
       events.push({ type: "score", score: pending.total, bust: Boolean(pending.bust) });
     }
@@ -213,7 +219,11 @@ export function callCues(event: Call): CallerCue[] {
   }
   if (event.result === "match" || event.result === "set") {
     const cue = phrase(event.result === "match" ? "game-shot-match" : "game-shot-set");
-    return [{ ...cue, parts: [phrase("game-shot"), { keys: [], text: `and the ${event.result}` }] }];
+    const announcement = { ...cue, text: event.result === "match" ? "Game shot, and the match," : cue.text,
+      parts: [phrase("game-shot"), { keys: [], text: `and the ${event.result}${event.result === "match" ? "," : ""}` }] };
+    return event.result === "match" && event.player && event.slot
+      ? [announcement, playerCue(event.player, event.slot)]
+      : [announcement];
   }
   return [{
     keys: event.leg === 1 ? ["game-shot-first-leg"] : [],
