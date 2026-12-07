@@ -24,6 +24,7 @@ import { MatchSummary, scoringRates, type MatchStatistics } from "./MatchSummary
 import "./App.css";
 
 const mainProfileKey = "scuffed-darts.main-profile";
+const matchLengths = Array.from({ length: 21 }, (_, index) => index + 1);
 
 interface Player {
   id: number;
@@ -796,81 +797,56 @@ function App() {
         <section className="setup panel">
           <h2>Neues Spiel</h2>
 
-          <div className="setup-grid">
-            <label>
-              Startpunkte
-              <select
-                value={startScore}
-                onChange={(e) =>
-                  setStartScore(Number(e.target.value))
-                }
-              >
-                <option value={301}>301</option>
-                <option value={501}>501</option>
-                <option value={701}>701</option>
-                <option value={901}>901</option>
-              </select>
-            </label>
-
-            <label>
-              Anzahl Spieler
-              <select
-                value={playerCount}
-                onChange={(e) =>
-                  setPlayerCount(Number(e.target.value))
-                }
-              >
-                {[1, 2, 3, 4].map((count) => (
-                  <option key={count} value={count}>
-                    {count}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label>
-              In Mode
-              <select
-                value={inMode}
-                onChange={(e) => setInMode(e.target.value)}
-              >
-                <option value="single">Single In</option>
-                <option value="double">Double In</option>
-                <option value="master">Master In</option>
-              </select>
-            </label>
-
-            <label>
-              Out Mode
-              <select
-                value={outMode}
-                onChange={(e) => setOutMode(e.target.value)}
-              >
-                <option value="single">Single Out</option>
-                <option value="double">Double Out</option>
-                <option value="master">Master Out</option>
-              </select>
-            </label>
-
-            <label>
-              Legs zum Setgewinn
-              <input
-                type="number"
-                min="1"
-                value={legs}
-                onChange={(e) => setLegs(Number(e.target.value))}
-              />
-            </label>
-
-            <label>
-              Sets zum Matchgewinn
-              <input
-                type="number"
-                min="1"
-                value={sets}
-                onChange={(e) => setSets(Number(e.target.value))}
-              />
-            </label>
+          <div className="x01-rules">
+            <fieldset className="setup-grid">
+              <legend>Match</legend>
+              <label>
+                Startpunkte
+                <select value={startScore} onChange={(event) => setStartScore(Number(event.target.value))}>
+                  {[301, 501, 701, 901].map((score) => <option key={score} value={score}>{score}</option>)}
+                </select>
+              </label>
+              <label>
+                Anzahl Spieler
+                <select value={playerCount} onChange={(event) => setPlayerCount(Number(event.target.value))}>
+                  {[1, 2, 3, 4].map((count) => <option key={count} value={count}>{count}</option>)}
+                </select>
+              </label>
+            </fieldset>
+            <fieldset className="setup-grid">
+              <legend>Spielregeln</legend>
+              <label>
+                Einstieg
+                <select value={inMode} onChange={(event) => setInMode(event.target.value)}>
+                  <option value="single">Single In</option>
+                  <option value="double">Double In</option>
+                  <option value="master">Master In</option>
+                </select>
+              </label>
+              <label>
+                Checkout
+                <select value={outMode} onChange={(event) => setOutMode(event.target.value)}>
+                  <option value="double">Double Out</option>
+                  <option value="single">Single Out</option>
+                  <option value="master">Master Out</option>
+                </select>
+              </label>
+            </fieldset>
+            <fieldset className="setup-grid">
+              <legend>Matchformat</legend>
+              <label>
+                Legs zum Setgewinn
+                <select value={legs} onChange={(event) => setLegs(Number(event.target.value))}>
+                  {matchLengths.map((count) => <option key={count} value={count}>{count}</option>)}
+                </select>
+              </label>
+              <label>
+                Sets zum Matchgewinn
+                <select value={sets} onChange={(event) => setSets(Number(event.target.value))}>
+                  {matchLengths.map((count) => <option key={count} value={count}>{count}</option>)}
+                </select>
+              </label>
+            </fieldset>
           </div>
 
           {playerCount > 1 && (
@@ -1052,10 +1028,8 @@ function App() {
               botTurn={Boolean(game.botPlayerIds?.includes(bullOff.playerIndex))} apiConnected={apiConnected}
               onConfirm={(correction) => confirmBullThrow(game.matchId!, bullOff.visitIndex, correction)} />
           ) : game.finished ? (
-            <div className="game-scoring">
-              <MatchSummary players={game.players} winnerId={game.winnerId} history={game.history} />
-              {celebration}
-            </div>
+            <MatchSummary players={game.players} winnerId={game.winnerId} history={game.history}
+              doubleOut={game.config.outMode === "double"} />
           ) : (
             <div className="game-layout">
               <div className="panel game-board">
@@ -1079,7 +1053,8 @@ function App() {
                         {active && <span>{botTurn ? "BOT AM ZUG" : "AM ZUG"}</span>}
                       </div>
 
-                      <div className="score">{player.remaining}</div>
+                      <div className={player.remaining === 0 && game.config.outMode === "double" && game.currentVisit.checkout
+                        ? "score checkout-zero" : "score"}>{player.remaining}</div>
 
                       <div className="stats">
                         <div>

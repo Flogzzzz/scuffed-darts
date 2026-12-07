@@ -23,10 +23,11 @@ export function scoringRates(stats: MatchStatistics) {
 interface MatchSummaryProps {
   players: { id: number; name: string; statistics: MatchStatistics }[];
   winnerId: number | null;
+  doubleOut: boolean;
   history: { playerId: number; total: number; checkout: boolean }[];
 }
 
-export function MatchSummary({ players, winnerId, history }: MatchSummaryProps) {
+export function MatchSummary({ players, winnerId, history, doubleOut }: MatchSummaryProps) {
   const winner = players.find((player) => player.id === winnerId);
 
   return (
@@ -34,6 +35,7 @@ export function MatchSummary({ players, winnerId, history }: MatchSummaryProps) 
       <header className="match-summary-heading">
         <h2 id="match-summary-heading">Matchübersicht</h2>
         {winner && <p>{winner.name} gewinnt!</p>}
+        {winner && doubleOut && <p className="score checkout-zero" aria-label="Double Out · 0 Restpunkte">0</p>}
       </header>
       <div className="summary-players">
         {players.map((player) => {

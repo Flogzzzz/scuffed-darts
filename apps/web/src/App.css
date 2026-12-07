@@ -750,6 +750,28 @@ label.training-checkbox {
   color: var(--accent);
 }
 
+.active .score.checkout-zero,
+.match-summary-heading .score.checkout-zero {
+  color: #2ce184;
+  text-shadow: 0 0 12px rgb(44 225 132 / 55%);
+  animation: checkout-zero-glow 1.2s ease-out;
+}
+
+.match-summary-heading .score.checkout-zero {
+  padding: 0;
+  font-size: clamp(42px, 7vw, 80px);
+}
+
+@keyframes checkout-zero-glow {
+  0%, 26% { text-shadow: 0 0 28px #2ce184, 0 0 48px rgb(44 225 132 / 70%); }
+  100% { text-shadow: 0 0 12px rgb(44 225 132 / 55%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .active .score.checkout-zero,
+  .match-summary-heading .score.checkout-zero { animation: none; }
+}
+
 .stats {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -1350,6 +1372,26 @@ button.icon-button {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
+}
+
+.x01-rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 14px;
+}
+
+.x01-rules fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--raised);
+}
+
+.x01-rules legend {
+  padding-inline: 6px;
+  font-weight: 700;
 }
 
 .player-slot,

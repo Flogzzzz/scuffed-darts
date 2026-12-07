@@ -3,7 +3,7 @@ import { playDartFeedback, unlockCaller } from "./caller-playback";
 
 export function usePlayFeedback(id: string | undefined, darts: number, visitIndex: number, score: number | undefined) {
   const previous = useRef<{ id: string | undefined; darts: number; visitIndex: number; score: number | undefined }>(undefined);
-  const [flash, setFlash] = useState<{ id: string; key: string; score: number }>();
+  const [flash, setFlash] = useState<{ id: string; key: string; visitIndex: number; score: number }>();
 
   useEffect(() => {
     const unlock = () => void unlockCaller().catch(() => undefined);
@@ -21,9 +21,15 @@ export function usePlayFeedback(id: string | undefined, darts: number, visitInde
     if (id && before?.id === id && darts > before.darts) void playDartFeedback(darts - before.darts);
     if (id && before?.id === id && score !== undefined && score >= 100 &&
       (before.visitIndex !== visitIndex || (before.score ?? 0) < 100)) {
-      setFlash({ id, key: `${id}:${visitIndex}`, score });
+      setFlash({ id, key: `${id}:${visitIndex}`, visitIndex, score });
     }
   }, [id, darts, visitIndex, score]);
 
-  return flash?.id === id ? flash : undefined;
+  useEffect(() => {
+    if (!flash) return;
+    const timeout = window.setTimeout(() => setFlash(undefined), 3600);
+    return () => window.clearTimeout(timeout);
+  }, [flash]);
+
+  return flash?.id === id && flash?.visitIndex === visitIndex && score === flash.score ? flash : undefined;
 }

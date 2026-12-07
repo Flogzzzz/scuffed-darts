@@ -80,3 +80,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Der X01-Caller nennt den Gewinner auch bei Leg- und Setgewinn. Der Wurfton setzt auf einen kurzen, präsenten Anschlag mit rasch abklingendem Scheibenklang.
 - Die 100+-Einblendung füllt den Scoringbereich mit pulsierender Punktzahl und Zierlinien. Der Wurfton nutzt gefiltertes Rauschen für einen trockenen Einschlag ohne metallischen Nachklang.
 - Klicks bei der Dartkorrektur speichern die gewählte Trefferposition. Die Spielscheibe zeigt bei menschlichen Zügen das lokale, kalibrierte Autodarts-Kamerabild, sofern es verfügbar ist.
+- X01 gruppiert Match, Spielregeln und Matchformat. Legs und Sets werden per Dropdown gewählt. Double Out hebt die 0 grün hervor, ohne eine frühere 100+-Animation erneut abzuspielen.
