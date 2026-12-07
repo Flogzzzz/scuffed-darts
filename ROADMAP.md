@@ -73,3 +73,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Die kompakten Board-Symboltasten stehen oben rechts neben dem Status. In X01 sind «Neues Spiel» und «Spiel beenden» als grössere Symboltasten unten erreichbar.
 - Die Matchstatistik-Kachel lässt sich flächig öffnen und schliessen. Wurftöne bestätigen neue Darts, der X01-Caller nennt den Matchsieger und 100+-Aufnahmen erscheinen kurz mit einstellbarem Farbverlauf.
 - Neues X01-Setup: Ausbullen ist bei mehreren Spielern vorausgewählt. Ein optionales Hauptprofil aus den Einstellungen belegt standardmässig Spielerplatz 1.
+- Einstellungsreiter sowie Board-Status und Board-Tasten sind jeweils in einer Zeile angeordnet. Die Hauptmenü-Kacheln füllen den verfügbaren Platz in der Höhe.

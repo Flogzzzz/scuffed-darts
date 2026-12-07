@@ -622,7 +622,7 @@ function App() {
 
   return (
     <DartCorrectionContext.Provider value={renderCorrection}>
-    <main className="app">
+    <main className={screen === "menu" ? "app app-home" : "app"}>
       <header className="header">
         <div>
           <h1>
@@ -643,15 +643,14 @@ function App() {
         </div>
 
         <div className="header-controls">
-          <div className="connections">
-            <div className={apiConnected ? "online" : "offline"}>
-              ● Backend {apiConnected ? "online" : "offline"}
-            </div>
-
-            <div className="header-board-tools">
+          <div className="header-board-tools">
+            <div className="connections">
+              <div className={apiConnected ? "online" : "offline"}>
+                ● Backend {apiConnected ? "online" : "offline"}
+              </div>
               <div className={boardLight} role="status">● {boardLabel}</div>
-              <BoardControls apiConnected={apiConnected} />
             </div>
+            <BoardControls apiConnected={apiConnected} />
           </div>
           <ThemeSettings
             caller={caller}

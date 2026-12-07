@@ -2,6 +2,26 @@
   padding: clamp(16px, 2vw, 32px);
 }
 
+.app-home {
+  height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-home .header,
+.app-home .stats-banner {
+  margin-bottom: clamp(10px, 2svh, 20px);
+}
+
+.app-home .stats-banner-grid {
+  max-height: clamp(112px, 24svh, 240px);
+  overflow-y: auto;
+}
+
+.app-home footer {
+  margin-top: clamp(10px, 2svh, 20px);
+}
+
 .header {
   position: sticky;
   top: 0;
@@ -51,8 +71,11 @@
 }
 
 .connections {
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 1vw, 14px);
   font-size: 13px;
-  line-height: 1.8;
+  line-height: 1.25;
 }
 
 .header-controls {
@@ -61,6 +84,8 @@
   align-items: center;
   gap: 12px 20px;
   margin-inline-start: auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .header-controls .settings-button {
@@ -70,8 +95,30 @@
 .header-board-tools {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: clamp(6px, 1vw, 14px);
+  min-width: 0;
+}
+
+.connections > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.header-board-tools .board-controls {
+  position: relative;
+  flex-wrap: nowrap;
+  flex: none;
+}
+
+.header-board-tools .board-controls > span {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: max-content;
+  max-width: 220px;
+  padding: 5px 8px;
+  background: var(--panel);
+  border-radius: 6px;
 }
 
 .header-board-tools .icon-button::after {
@@ -190,7 +237,7 @@
 }
 
 .theme-dialog {
-  width: min(460px, calc(100% - 32px));
+  width: min(720px, calc(100% - 32px));
   padding: 24px;
   border: 2px solid var(--border);
   border-radius: 16px;
@@ -202,8 +249,17 @@
   background: rgb(4 8 18 / 65%);
 }
 
-.settings-sections {
+.statistics-modes.settings-sections {
+  flex-wrap: nowrap;
+  overflow-x: auto;
   margin-bottom: 16px;
+  padding: 3px;
+}
+
+.settings-sections > button {
+  flex: 1 0 auto;
+  white-space: nowrap;
+  padding-inline: 12px;
 }
 
 .caller-dialog {
@@ -402,12 +458,26 @@ label.theme-option {
 }
 
 .home-tiles {
+  flex: 1 1 0;
+  min-height: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: minmax(210px, auto) repeat(2, minmax(150px, 1fr));
+  grid-template-rows: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
   grid-template-areas:
     "x01 x01"
     "training cricket"
     "players statistics";
+}
+
+@media (max-height: 480px) {
+  .app-home {
+    height: auto;
+    min-height: 100svh;
+  }
+
+  .home-tiles {
+    flex-basis: auto;
+    grid-template-rows: auto auto auto;
+  }
 }
 
 .home-tiles .menu-tile-primary {
@@ -417,7 +487,7 @@ label.theme-option {
 }
 
 .home-tiles .menu-tile-primary strong {
-  font-size: clamp(42px, 7vw, 72px);
+  font-size: clamp(30px, 8svh, 72px);
 }
 
 .home-training {
@@ -471,7 +541,14 @@ label.theme-option {
 
 .home-tiles .menu-tile {
   min-width: 0;
+  min-height: 0;
+  gap: clamp(3px, 0.7svh, 10px);
+  padding: clamp(6px, 1.35svh, 24px);
   overflow-wrap: anywhere;
+}
+
+.home-tiles .menu-tile:not(.menu-tile-primary) strong {
+  font-size: clamp(18px, 4svh, 36px);
 }
 
 [data-theme="scuffed"] .home-tiles .menu-tile {
@@ -1058,13 +1135,13 @@ button.icon-button {
   font-size: 12px;
   line-height: 1.3;
   text-align: center;
-  visibility: hidden;
+  display: none;
   pointer-events: none;
 }
 
 .icon-button:hover::after,
 .icon-button:focus-visible::after {
-  visibility: visible;
+  display: block;
 }
 
 .game-layout {
@@ -1447,12 +1524,10 @@ footer {
 
   .home-tiles {
     gap: 12px;
-    grid-template-rows: minmax(200px, auto) repeat(2, minmax(130px, 1fr));
   }
 
   .home-tiles .menu-tile {
-    min-height: 0;
-    padding: 14px;
+    padding: clamp(8px, 1.7svh, 14px);
   }
 
   .home-tiles .menu-tile:not(.menu-tile-primary) strong {
@@ -1465,6 +1540,21 @@ footer {
 
   .header h1 {
     font-size: 24px;
+  }
+
+  .header-board-tools .board-controls {
+    gap: 4px;
+  }
+
+  .header-board-tools button.icon-button {
+    width: 30px;
+    height: 30px;
+  }
+
+  .header-board-tools .icon-button::after {
+    right: 0;
+    left: auto;
+    transform: none;
   }
 
   .players {
