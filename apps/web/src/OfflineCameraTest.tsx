@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { dartAtPoint, dartName, rings, type DartHit, type DartPosition } from "./dartboard";
 import { detectDartEndpoints } from "./offline-detection";
-import { calibrateCamera } from "./offline-calibration";
+import { calibrateCamera, calibrationLandmarks as landmarks } from "./offline-calibration";
 import { VisitDartboard } from "./VisitDartboard";
 import { OfflineCameraPairTest } from "./OfflineCameraPairTest";
-import { calibrationKey, captureCameraFrame, differenceImage, landmarks, readCalibration } from "./offline-camera-tools";
+import { calibrationKey, captureCameraFrame, differenceImage, readCalibration } from "./offline-camera-tools";
 
 interface DetectionExample {
   difference: string;
@@ -189,6 +189,13 @@ function SingleCameraTest() {
     }
   }
 
+  const nextLandmark = landmarks[points.length];
+  const calibrationPrompt = nextLandmark && `Punkt ${points.length + 1}/${landmarks.length}. ${
+    nextLandmark.target === "bull" ? "Klicke genau in die Mitte des Bulls."
+      : `Klicke auf die Mitte von ${nextLandmark.field} ${nextLandmark.target === "double"
+        ? "direkt am ?usseren Draht des Doppelrings" : "mittig zwischen den beiden Dr?hten des Triple-Rings"}.`
+  }`;
+
   function selectPoint(point: DartPosition, candidateNumber?: number) {
     if (collecting && points.length < landmarks.length) {
       const next = [...points, point];
@@ -241,11 +248,11 @@ function SingleCameraTest() {
       {error && <p role="alert" className="offline">{error}</p>}
       <div hidden={!active}>
         {notice && <p role="status" className="online">{notice}</p>}
-        <p role="status">{collecting && points.length < landmarks.length
-          ? `Klicke auf die Mitte des Felds ${landmarks[points.length]} ${points.length < 4 ? "genau am äusseren Doppelring" : "genau in der Mitte des Triple-Rings"}.`
-          : project ? "Klicke im Kamerabild auf eine Dartspitze oder ein Segment, um die lokale Wertung zu prüfen."
-            : "Die Kalibrierpunkte liegen ungünstig. Kalibriere erneut."}</p>
-        {!collecting && points.length === 4 && <p>Diese Kamera nutzt vier Punkte. Mit Neu kalibrieren kannst du vier Triple-Punkte ergänzen.</p>}
+        <p role="status">{collecting && nextLandmark
+          ? calibrationPrompt
+          : project ? "Klicke im Kamerabild auf eine Dartspitze oder ein Segment, um die lokale Wertung zu pr?fen."
+            : "Die Kalibrierpunkte liegen ung?nstig. Kalibriere erneut."}</p>
+        {!collecting && project && <p>Aktive Kalibrierung mit {points.length} Punkten.</p>}
         <div className="setup-grid">
           <div className="offline-camera-frame">
           <video autoPlay muted playsInline ref={video} className="offline-camera-preview"
@@ -267,6 +274,18 @@ function SingleCameraTest() {
           </div>
         </div>
         <div className="recent-visit-darts">
+          {!collecting && project && points.length < landmarks.length && (
+            <button type="button" onClick={() => { setCollecting(true); setHit(null); setNotice(""); resetDetection(); }}>
+              Kalibrierung erg?nzen
+            </button>
+          )}
+          {collecting && (
+            <button type="button" onClick={() => {
+              setPoints(readCalibration(deviceId));
+              setCollecting(false);
+              setNotice("");
+            }}>Kalibrierung abbrechen</button>
+          )}
           <button type="button" onClick={() => { setPoints([]); setCollecting(true); setHit(null); setNotice(""); resetDetection(); }}>Neu kalibrieren</button>
           <button type="button" disabled={!project} onClick={() => prepareDetection()}>Vergleichsbild speichern</button>
           <button type="button" disabled={!hasBaseline} onClick={detect}>Dart suchen</button>

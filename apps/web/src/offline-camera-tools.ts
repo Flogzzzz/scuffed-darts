@@ -1,5 +1,5 @@
 import type { DartPosition } from "./dartboard";
-import { calibrateCamera } from "./offline-calibration";
+import { calibrateCamera, isCalibrationLength } from "./offline-calibration";
 
 export function differenceImage(before: ImageData, after: ImageData) {
   const canvas = document.createElement("canvas");
@@ -19,8 +19,6 @@ export function differenceImage(before: ImageData, after: ImageData) {
   return canvas.toDataURL("image/png");
 }
 
-export const landmarks = ["D20", "D6", "D3", "D11", "T20", "T6", "T3", "T11"];
-
 export function calibrationKey(id: string) {
   return `scuffed-darts.offline.calibration.${id}`;
 }
@@ -29,7 +27,7 @@ export function readCalibration(id: string): DartPosition[] {
   if (!id) return [];
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(calibrationKey(id)) ?? "null");
-    if (!Array.isArray(saved) || (saved.length !== 4 && saved.length !== landmarks.length)) return [];
+    if (!Array.isArray(saved) || !isCalibrationLength(saved.length)) return [];
     const valid = saved.every((point: DartPosition | null) => point && Number.isFinite(point.x) &&
       Number.isFinite(point.y) && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1);
     return valid && calibrateCamera(saved) ? saved : [];

@@ -1,14 +1,32 @@
-import { rings, type DartPosition } from "./dartboard";
+import { rings, sectorAngle, segmentOrder, type DartPosition } from "./dartboard";
 
 const outerPoints = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
 
 const tripleRadius = (rings.tripleInner + rings.tripleOuter) / (2 * rings.doubleOuter);
-const boardPoints = [...outerPoints, ...outerPoints.map(({ x, y }) => ({ x: x * tripleRadius, y: y * tripleRadius }))];
+const extraSegments = [18, 2, 7, 12];
+const radialLandmark = (segment: number, radius: number) => {
+  const angle = segmentOrder.indexOf(segment) * sectorAngle;
+  return { x: Math.sin(angle) * radius, y: -Math.cos(angle) * radius };
+};
+
+export const calibrationLandmarks = [
+  ...[20, 6, 3, 11].map((segment, index) => ({ field: `D${segment}`, position: outerPoints[index], target: "double" })),
+  ...[20, 6, 3, 11].map((segment, index) => ({
+    field: `T${segment}`, position: { x: outerPoints[index].x * tripleRadius, y: outerPoints[index].y * tripleRadius }, target: "triple",
+  })),
+  { field: "Bull", position: { x: 0, y: 0 }, target: "bull" },
+  ...extraSegments.map((segment) => ({ field: `D${segment}`, position: radialLandmark(segment, 1), target: "double" })),
+  ...extraSegments.map((segment) => ({ field: `T${segment}`, position: radialLandmark(segment, tripleRadius), target: "triple" })),
+];
+
+export function isCalibrationLength(length: number) {
+  return length === 4 || length === 8 || length === calibrationLandmarks.length;
+}
 
 export function calibrateCamera(points: readonly DartPosition[]) {
-  if (points.length !== 4 && points.length !== boardPoints.length) return null;
+  if (!isCalibrationLength(points.length)) return null;
   const equations = points.flatMap(({ x, y }, index) => {
-    const { x: u, y: v } = boardPoints[index];
+    const { x: u, y: v } = calibrationLandmarks[index].position;
     return [[x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]];
   });
 
