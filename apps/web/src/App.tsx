@@ -21,6 +21,8 @@ import { Training121, type Training121State } from "./Training121";
 import { RandomCheckout, type RandomCheckoutResult, type RandomCheckoutState } from "./RandomCheckout";
 import { dartName, type DartHit as Dart } from "./dartboard";
 import { MatchSummary, scoringRates, type MatchStatistics } from "./MatchSummary";
+import { Career } from "./Career";
+import { createSeason, enterEvent, eventConfig, nextOpponent, readSeasons, recordResult, saveSeasons, type CareerEventId, type Season } from "./career-season";
 import "./App.css";
 
 const mainProfileKey = "scuffed-darts.main-profile";
@@ -97,7 +99,7 @@ const boardControlLabels: Record<NonNullable<BoardUpdate["control"]>, string> = 
   error: "Board-Start oder Reset fehlgeschlagen",
 };
 
-type Screen = "menu" | "x01" | "cricket" | "players" | "statistics" | "training" | "121" | "around" | "random-checkout";
+type Screen = "menu" | "x01" | "cricket" | "players" | "statistics" | "training" | "121" | "around" | "random-checkout" | "career" | "career-match";
 
 function App() {
   const [screen, setScreen] = useState<Screen>("menu");
@@ -130,7 +132,18 @@ function App() {
     try { return localStorage.getItem(mainProfileKey) ?? ""; } catch { return ""; }
   });
   const [selectedPlayers, setSelectedPlayers] = useState<(string | null | undefined)[]>([undefined, null, null, null]);
+  const [seasons, setSeasons] = useState(readSeasons);
+  const seasonsRef = useRef(seasons);
+  const [careerProfileId, setCareerProfileId] = useState<string | null>(null);
+  const [careerError, setCareerError] = useState("");
+  const [careerStorageError, setCareerStorageError] = useState("");
+  const [startingCareer, setStartingCareer] = useState(false);
+  const careerStartPending = useRef(false);
   const mainProfile = localPlayers.find((player) => player.id === mainProfileId);
+  const careerProfile = localPlayers.find(({ id }) => id === (careerProfileId ?? mainProfile?.id ?? localPlayers[0]?.id));
+  const season = careerProfile ? seasons[careerProfile.id] : undefined;
+  const careerMatch = Boolean(game?.matchId && Object.values(seasons).some(({ tournament }) => tournament?.matchId === game.matchId));
+  const resumeCareerMatch = Boolean(game?.matchId && game.matchId === season?.tournament?.matchId);
   const firstPlayer = selectedPlayers[0] === undefined ? mainProfile?.id ?? null : selectedPlayers[0];
   const playerSelections = selectedPlayers.map((id, index) =>
     index === 0 ? firstPlayer : id === firstPlayer && !id?.startsWith("bot:") ? null : id ?? null);
@@ -188,8 +201,9 @@ function App() {
   const [sets, setSets] = useState(1);
   const [withBullOff, setWithBullOff] = useState(true);
 
+  const needsBots = setupOpen || screen === "career";
   useEffect(() => {
-    if (!setupOpen || !apiConnected) return;
+    if (!needsBots || !apiConnected) return;
     const controller = new AbortController();
 
     async function loadBots() {
@@ -208,7 +222,7 @@ function App() {
 
     void loadBots();
     return () => controller.abort();
-  }, [setupOpen, apiConnected]);
+  }, [needsBots, apiConnected]);
 
   useEffect(() => {
     if (!apiConnected) return;
@@ -280,7 +294,12 @@ function App() {
           setAround(data?.around ?? null);
           setCricket(data?.cricket ?? null);
           setAlternateManualDart(Boolean((data?.cricket || data?.around) && data.manualDartInVisit));
-          setGame(data?.around || data?.cricket ? null : data);
+          const nextGame: GameState | null = data?.around || data?.cricket ? null : data;
+          setGame(nextGame);
+          if (nextGame?.finished && nextGame.matchId && nextGame.winnerId != null) {
+            const entry = Object.values(seasonsRef.current).find(({ tournament }) => tournament?.matchId === nextGame.matchId);
+            if (entry) updateSeason(recordResult(entry, nextGame.matchId, nextGame.winnerId === nextGame.players[0]?.id));
+          }
           setApiConnected(true);
         }
       } catch {
@@ -358,6 +377,84 @@ function App() {
     }
   }
 
+  function updateSeason(season: Season) {
+    const next = { ...seasonsRef.current, [season.profileId]: season };
+    seasonsRef.current = next;
+    setSeasons(next);
+    try {
+      saveSeasons(next);
+      setCareerStorageError("");
+    } catch {
+      setCareerStorageError("Die Karriere konnte im Browser nicht gespeichert werden.");
+    }
+  }
+
+  function beginSeason() {
+    if (!careerProfile || season || !bots.length) return;
+    const created = createSeason(careerProfile.id, bots);
+    updateSeason(created);
+  }
+
+  function chooseCareerEvent(id: CareerEventId) {
+    if (!season) return;
+    const entered = enterEvent(season, id);
+    updateSeason(entered);
+  }
+
+  async function playCareerMatch() {
+    if (!careerProfile || !season?.tournament || careerStartPending.current) return;
+    if (resumeCareerMatch) {
+      setShowSetup(false);
+      setScreen("career-match");
+      return;
+    }
+    const opponent = nextOpponent(season);
+    if (!opponent) return;
+    if (!bots.some(({ id }) => id === opponent.botId)) {
+      setCareerError("Die Bot-Stufe dieses Gegners fehlt in der Bot-Konfiguration.");
+      return;
+    }
+    if ((game && !game.finished) || (around && !around.finished) || (cricket && !cricket.finished)) {
+      setCareerError("Beende zuerst das laufende Spiel im entsprechenden Spielmodus.");
+      return;
+    }
+    careerStartPending.current = true;
+    setStartingCareer(true);
+    setCareerError("");
+    const tournament = season.tournament;
+    try {
+      const response = await fetch("/api/game/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          startScore: 501, inMode: "single", outMode: "double",
+          players: [careerProfile.name, opponent.name],
+          localPlayerIds: [careerProfile.id, null], botPlayerIds: [null, opponent.botId],
+          botDisplayNames: [null, opponent.name],
+          legsToWinSet: eventConfig(tournament.id).legs, setsToWinMatch: 1, bullOff: true,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.matchId) throw new Error(data.error || "Turnierpartie konnte nicht gestartet werden.");
+      const matchId: string = data.matchId;
+      updateSeason({ ...season, tournament: { ...tournament, matchId } });
+      gamePollVersion.current++;
+      setGame(data);
+      setCricket(null);
+      setAround(null);
+      setDartCorrection(null);
+      setCheckoutSelection({ key: "", index: 0 });
+      setStopGameError("");
+      setShowSetup(false);
+      setScreen("career-match");
+    } catch (error) {
+      setCareerError((error as Error).message);
+    } finally {
+      careerStartPending.current = false;
+      setStartingCareer(false);
+    }
+  }
+
   async function stopGame(matchId: string) {
     if (!window.confirm("Das laufende X01-Match beenden? Die Statistik dieses unvollständigen Matchs wird nicht gespeichert.")) return;
     setStoppingGame(true);
@@ -376,7 +473,7 @@ function App() {
       setGame((current) => current?.matchId === matchId ? null : current);
       setDartCorrection(null);
       setShowSetup(false);
-      setScreen("menu");
+      setScreen(careerMatch || screen === "career-match" ? "career" : "menu");
     } catch (error) {
       setStopGameError((error as Error).message);
     } finally {
@@ -642,6 +739,7 @@ function App() {
               SCUFFED <span>DARTS</span>
             </a>
           </h1>
+          {screen === "career-match" && <div className="subtitle">KARRIERE · TURNIERPARTIE</div>}
           {screen === "x01" && <div className="subtitle">X01 MATCH CENTER</div>}
         </div>
 
@@ -667,9 +765,11 @@ function App() {
 
       {screen !== "menu" && (
         <nav className="menu-nav" aria-label="Navigation">
-          <button type="button" onClick={() => setScreen(trainingSetup ? "training" : "menu")}>
+          {screen === "career-match" ? (
+            <button type="button" onClick={() => setScreen("career")}>Zur Karriere</button>
+          ) : <button type="button" onClick={() => setScreen(trainingSetup ? "training" : "menu")}>
             {trainingSetup ? "← Training" : "← Hauptmenü"}
-          </button>
+          </button>}
         </nav>
       )}
 
@@ -693,7 +793,7 @@ function App() {
               onClick={() => {
                 resetX01Defaults();
                 setShowSetup(false);
-                setScreen("x01");
+                setScreen(careerMatch && !game?.finished ? "career-match" : "x01");
               }}
             >
               <strong>X01</strong>
@@ -706,6 +806,9 @@ function App() {
             <button type="button" className="menu-tile home-cricket" onClick={() => setScreen("cricket")}>
               <strong>Cricket</strong>
               <span>{cricket ? (cricket.finished ? "Ergebnis ansehen" : "Laufendes Match öffnen") : "15 bis 20 und Bull"}</span>
+            </button>
+            <button type="button" className="menu-tile home-career" onClick={() => setScreen("career")}>
+              <strong>Karriere</strong><span>Turniere spielen und fürs Saisonfinale qualifizieren</span>
             </button>
             <button type="button" className="menu-tile home-players" onClick={() => setScreen("players")}>
               <strong>Spieler hinzufügen</strong>
@@ -791,6 +894,14 @@ function App() {
           />
           {game?.randomCheckout && manualVisitEnd}
         </>
+      )}
+
+      {screen === "career" && (
+        <Career profiles={localPlayers} profileId={careerProfile?.id ?? ""} season={season}
+          selectProfile={(id) => { setCareerProfileId(id); setCareerError(""); }}
+          create={beginSeason} enter={chooseCareerEvent} play={() => void playCareerMatch()}
+          resume={resumeCareerMatch} busy={startingCareer} ready={apiConnected && bots.length > 0}
+          error={careerError || careerStorageError || botLoadError || profileLoadError} />
       )}
 
       {setupOpen && (
@@ -1001,7 +1112,7 @@ function App() {
         </section>
       )}
 
-      {screen === "x01" && game && !checkoutPractice && !showSetup && (
+      {(screen === "x01" || screen === "career-match") && game && !checkoutPractice && !showSetup && (
         <>
           <div className="match-info">
             <span>
@@ -1161,10 +1272,12 @@ function App() {
 
           <div className={game.finished ? undefined : "x01-match-toolbar"}>
             <div className="actions x01-match-actions">
-              <IconButton icon="+" label="Neues Spiel" disabled={stoppingGame} onClick={() => {
+              {screen === "career-match" ? (
+                game.finished && <button type="button" className="primary" onClick={() => setScreen("career")}>Zur Karriere</button>
+              ) : <IconButton icon="+" label="Neues Spiel" disabled={stoppingGame} onClick={() => {
                 resetX01Defaults();
                 setShowSetup(true);
-              }} />
+              }} />}
               {!game.finished && game.matchId && (
                 <IconButton icon="×" label={stoppingGame ? "Wird beendet …" : "Spiel beenden"}
                   className="danger-button" disabled={!apiConnected || stoppingGame} onClick={() => {

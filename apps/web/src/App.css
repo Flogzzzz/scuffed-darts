@@ -469,10 +469,11 @@ label.theme-option {
   flex: 1 1 0;
   min-height: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1.35fr) repeat(3, minmax(0, 1fr));
   grid-template-areas:
     "x01 x01"
     "training cricket"
+    "career career"
     "players statistics";
 }
 
@@ -484,7 +485,7 @@ label.theme-option {
 
   .home-tiles {
     flex-basis: auto;
-    grid-template-rows: auto auto auto;
+    grid-template-rows: auto auto auto auto;
   }
 }
 
@@ -1710,4 +1711,43 @@ footer {
   .match-info {
     font-size: 11px;
   }
+}
+
+.home-career {
+  grid-area: career;
+}
+
+.career {
+  display: grid;
+  gap: 18px;
+}
+
+.career-events,
+.career-bracket {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 12px;
+}
+
+.career-event {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.career-ranking {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.career-ranking th,
+.career-ranking td {
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.career-player {
+  color: var(--accent);
+  font-weight: 700;
 }

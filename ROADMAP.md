@@ -82,3 +82,7 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Klicks bei der Dartkorrektur speichern die gewählte Trefferposition. Die Spielscheibe zeigt bei menschlichen Zügen das lokale, kalibrierte Autodarts-Kamerabild, sofern es verfügbar ist.
 - X01 gruppiert Match, Spielregeln und Matchformat. Legs und Sets werden per Dropdown gewählt. Double Out hebt die 0 grün hervor, ohne eine frühere 100+-Animation erneut abzuspielen.
 - Nach dem X01-Game-Shot bleibt der Spielstand bis zur Dartentnahme sichtbar. Bei einem Matchgewinn durch einen Bot folgt die Übersicht nach rund 2,5 Sekunden.
+
+## Lokale Karriere
+
+- Drei 501-Turniere mit unterschiedlich starken Feldern und unterschiedlich wertvollen Ranglistenpunkten führen zum Finale der besten acht. Karrierepartien nutzen den bestehenden X01-Ablauf mit lokalem Profil, Bots, Ausbullen und Matchstatistik. Die übrigen Paarungen werden lokal simuliert. Rangliste, Turnierfortschritt und Ergebnisse werden pro Profil im Browser gespeichert.

@@ -885,3 +885,24 @@ test("random checkout draws a fresh target after success or the last allowed vis
   assert.deepEqual(stoppedOnCheckout.json(), { cleared: 1, failed: 0 });
   assert.equal(getGameState(), null);
 });
+
+test("career aliases preserve bot control and protect the active game", async (t) => {
+  const app = Fastify();
+  t.after(() => app.close());
+  await app.register(gameRoutes, { bots });
+  const post = (payload: object) => app.inject({ method: "POST", url: "/api/game/start", payload });
+  const warmup = await post(config());
+  assert.equal(warmup.statusCode, 200);
+  const current = (await app.inject("/api/game/state?includeCheckouts=true")).json();
+  const payload = {
+    ...config(), botPlayerIds: [null, "level-1"], botDisplayNames: [null, "Lea Keller"], bullOff: true,
+  };
+  assert.equal((await post(payload)).statusCode, 409);
+  assert.equal((await app.inject({ method: "POST", url: "/api/game/stop", payload: { matchId: current.matchId } })).statusCode, 204);
+  assert.equal((await post({ ...payload, botDisplayNames: ["Human Alias", null] })).statusCode, 400);
+  const match = await post(payload);
+  assert.equal(match.statusCode, 200);
+  assert.equal(match.json().players[1].name, "Lea Keller");
+  assert.deepEqual(match.json().botPlayerIds, [1]);
+  await app.inject({ method: "POST", url: "/api/game/stop", payload: { matchId: match.json().matchId } });
+});

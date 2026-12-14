@@ -219,15 +219,19 @@ export async function gameRoutes(
     });
   }
 
-  app.post<{ Body: X01Config & { localPlayerIds?: unknown; botPlayerIds?: unknown; replaceMatchId?: string; bullOff?: boolean } }>(
+  app.post<{ Body: X01Config & { localPlayerIds?: unknown; botPlayerIds?: unknown; botDisplayNames?: unknown; replaceMatchId?: string; bullOff?: boolean } }>(
     "/api/game/start",
     async (request, reply) => {
       try {
-        const { localPlayerIds, botPlayerIds, replaceMatchId, bullOff, ...config } = request.body;
+        const { localPlayerIds, botPlayerIds, botDisplayNames, replaceMatchId, bullOff, ...config } = request.body;
         if (bullOff !== undefined && typeof bullOff !== "boolean") return reply.code(400).send({ error: "Ungültige Einstellung für Ausbullen." });
         if (getCricket()?.finished === false && replaceMatchId !== getMatchId()) {
           return reply.code(409).send({ error: "Ein Cricket-Match läuft bereits." });
         }
+        if (botDisplayNames !== undefined && getBoardVisit()?.finished === false) {
+          return reply.code(409).send({ error: "Beende zuerst das laufende Spiel." });
+        }
+        if (botDisplayNames !== undefined && botPlayerIds === undefined) throw new Error("Botnamen brauchen eine Bot-Auswahl.");
         if (localPlayerIds === undefined && botPlayerIds === undefined) {
           const state = startGame(config, undefined, [], bullOff);
           return gameStarted(bullOff ? dashboardState(state) : state);
@@ -238,6 +242,11 @@ export async function gameRoutes(
         }
         const ids = localPlayerIds === undefined ? Array<null>(count).fill(null) : profileIds.parse(localPlayerIds);
         const selectedBots = botPlayerIds === undefined ? Array<null>(count).fill(null) : botIds.parse(botPlayerIds);
+        const displayNames = botDisplayNames === undefined ? Array<null>(count).fill(null)
+          : z.array(profileName.shape.name.nullable()).length(count).parse(botDisplayNames);
+        if (displayNames.some((name, index) => name !== null && !selectedBots[index])) {
+          throw new Error("Ein Botname kann nur einem Bot zugeordnet werden.");
+        }
         if (ids.length !== count || selectedBots.length !== count) {
           return reply.code(400).send({ error: "Die Spielerauswahl passt nicht zur Anzahl Spieler." });
         }
@@ -256,7 +265,7 @@ export async function gameRoutes(
         });
         const players = ids.map((id, index) => {
           const bot = bots[index];
-          if (bot) return bot.name;
+          if (bot) return displayNames[index] ?? bot.name;
           if (id === null) return config.players[index];
           const name = store?.nameFor(id);
           if (!name) throw new Error("Das gewählte Spielerprofil wurde nicht gefunden.");
