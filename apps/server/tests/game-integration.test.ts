@@ -7,7 +7,7 @@ import { gameRoutes } from "../src/routes/game-routes";
 import { autodartsRoutes } from "../src/routes/autodarts-routes";
 import { boardControlStatus, processBoardUpdate, requestBoardControl } from "../src/services/game-integration";
 import { getGameState, playBotStep, startGame } from "../src/services/game-service";
-import { chooseBotBullPosition, chooseBotDart, type BotDefinition } from "../src/services/bot-player";
+import { chooseBotBullPosition, chooseBotDart, withLegForm, type BotDefinition } from "../src/services/bot-player";
 import { PlayerStore } from "../src/services/player-store";
 import { checkoutTargets } from "../src/services/random-checkout";
 
@@ -922,4 +922,16 @@ test("career bot range overrides a stronger underlying bot in X01", async (t) =>
   assert.equal(visit?.darts.length, 3);
   assert.ok(visit.total <= 3);
   await app.inject({ method: "POST", url: "/api/game/stop", payload: { matchId: match.json().matchId } });
+});
+
+test("career bot form stays fixed within a leg and changes at leg or set boundaries", () => {
+  const draws = [0.125, 0.875, 0.5];
+  const form = withLegForm({ id: "form", name: "Form", averageMin: 24, averageMax: 32 }, () => draws.shift()!).formByLeg!;
+  const first = form(1, 1);
+  assert.equal(first.averageMin, 25);
+  assert.equal(first.averageMax, 25);
+  assert.equal(form(1, 1), first);
+  assert.equal(form(1, 2).averageMax, 31);
+  assert.equal(form(2, 1).averageMax, 28);
+  assert.equal(draws.length, 0);
 });

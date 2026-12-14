@@ -9,7 +9,7 @@ import {
   type X01State,
 } from "@scuffed-darts/game-engine";
 import type { PlayerStore } from "./player-store";
-import { chooseBotBullPosition, chooseBotDart, type BotDefinition } from "./bot-player";
+import { chooseBotBullPosition, chooseBotDart, type MatchBot } from "./bot-player";
 import { BullOff } from "./bull-off";
 import { Training121, type Training121Config } from "./training-121";
 import { AroundTheCock, type AroundMode } from "./around-the-cock";
@@ -18,7 +18,7 @@ import { RandomCheckout, type RandomCheckoutConfig } from "./random-checkout";
 let game: X01Engine | null = null;
 let matchRevision = 0;
 let matchId: string | null = null;
-let matchBots: readonly (BotDefinition | null)[] = [];
+let matchBots: readonly (MatchBot | null)[] = [];
 let matchProfiles: { matchId: string; store: PlayerStore; ids: (string | null)[] } | null = null;
 let training: Training121 | RandomCheckout | null = null;
 let around: AroundTheCock | null = null;
@@ -32,7 +32,7 @@ let trainingProfile: (TrainingProfile & { sessionId: string }) | null = null;
 export function startGame(
   config: X01Config,
   profiles?: { store: PlayerStore; ids: (string | null)[] },
-  bots: readonly (BotDefinition | null)[] = [],
+  bots: readonly (MatchBot | null)[] = [],
   withBullOff = false
 ) {
   game = new X01Engine(config);
@@ -284,11 +284,12 @@ export function playBotStep(now = performance.now()) {
     return;
   }
 
+  const form = bot.formByLeg?.(state.set, state.leg) ?? bot;
   const remaining = state.players[state.activePlayerIndex].remaining;
-  const checkout = remaining <= Math.max(50, bot.averageMax + 10)
+  const checkout = remaining <= Math.max(50, form.averageMax + 10)
     ? getCheckoutRecommendations()[0] ?? []
     : [];
-  const next = throwDart(chooseBotDart(state, bot, checkout));
+  const next = throwDart(chooseBotDart(state, form, checkout));
   if (winsMatchWithCurrentCheckout(next)) {
     botMatchCheckout = { revision: matchRevision, visitIndex: next.history.length, until: now + botMatchCheckoutDelay };
   }

@@ -13,6 +13,22 @@ const botDefinition = z.object({
 
 export type BotDefinition = z.infer<typeof botDefinition>;
 
+export type MatchBot = BotDefinition & { formByLeg?: (set: number, leg: number) => BotDefinition };
+
+export function withLegForm(bot: BotDefinition, random = Math.random): MatchBot {
+  let form: { set: number; leg: number; bot: BotDefinition } | undefined;
+  return {
+    ...bot,
+    formByLeg(set, leg) {
+      if (form?.set !== set || form.leg !== leg) {
+        const average = bot.averageMin + random() * (bot.averageMax - bot.averageMin);
+        form = { set, leg, bot: { ...bot, averageMin: average, averageMax: average } };
+      }
+      return form.bot;
+    },
+  };
+}
+
 export function loadBotDefinitions(file: URL) {
   const bots = z.array(botDefinition).parse(JSON.parse(readFileSync(file, "utf8")));
   const definitions = new Map(bots.map((bot) => [bot.id, bot]));

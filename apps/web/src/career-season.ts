@@ -5,6 +5,8 @@
   averageMax: number;
 }
 
+export const careerRoundName: Record<number, string> = { 4: "Viertelfinale", 2: "Halbfinale", 1: "Finale" };
+
 type Payout = readonly [number, number, number, number];
 interface CareerEvent {
   id: string;
@@ -31,12 +33,13 @@ export const events: readonly CareerEvent[] = [
 ];
 
 type Entrant = { id: string; name: string; botId: string; averageMin: number; averageMax: number };
-type Pairing = { first: string; second: string; winner?: string };
+export type Pairing = { first: string; second: string; winner?: string };
 type Tournament = { id: string; rounds: Pairing[][]; matchId?: string };
 export interface CareerResult {
   event: string;
   champion: string;
   prize: number;
+  rounds?: Pairing[][];
   status: "played" | "skipped" | "unqualified";
 }
 interface PastSeason {
@@ -175,15 +178,27 @@ function matchRandom(matchId: string) {
 function resolve(season: Season, tournament: Tournament, status: CareerResult["status"], won: boolean, random: () => number): Season {
   const rounds = tournament.rounds.slice(0, -1);
   let round = tournament.rounds.at(-1)!;
-  const { payout } = eventConfig(tournament.id);
+  const { payout, legs } = eventConfig(tournament.id);
   const earnings = { ...season.earnings };
-  const strength = (id: string) => season.roster.find((entry) => entry.id === id)?.averageMax ?? 1;
+  const simulate = (first: string, second: string) => {
+    const [left, right] = [first, second].map((id) => season.roster.find((entry) => entry.id === id)!);
+    const form = (player: Entrant) => player.averageMin + random() * (player.averageMax - player.averageMin);
+    let firstLegs = 0;
+    let secondLegs = 0;
+    while (firstLegs < legs && secondLegs < legs) {
+      const a = form(left);
+      const b = form(right);
+      if (random() < a / (a + b)) firstLegs++;
+      else secondLegs++;
+    }
+    return firstLegs === legs;
+  };
   const award = (id: string, prize: number) => { earnings[id] = (earnings[id] ?? 0) + prize; };
   const previousPrize = season.earnings[season.profileId] ?? 0;
   while (true) {
     const completed = round.map(({ first, second }) => {
       const isPlayer = first === season.profileId || second === season.profileId;
-      const firstWins = isPlayer ? (first === season.profileId) === won : random() < strength(first) / (strength(first) + strength(second));
+      const firstWins = isPlayer ? (first === season.profileId) === won : simulate(first, second);
       award(firstWins ? second : first, payout[3 - Math.log2(round.length * 2)]);
       return { first, second, winner: firstWins ? first : second };
     });
@@ -192,7 +207,7 @@ function resolve(season: Season, tournament: Tournament, status: CareerResult["s
     if (winners.length === 1) {
       award(winners[0], payout[3]);
       return { ...season, earnings, tournament: undefined, results: [...season.results, {
-        event: tournament.id, champion: winners[0], prize: (earnings[season.profileId] ?? 0) - previousPrize, status,
+        event: tournament.id, champion: winners[0], rounds, prize: (earnings[season.profileId] ?? 0) - previousPrize, status,
       }] };
     }
     const next = pair(winners);

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { PlayerStore } from "../services/player-store";
-import type { BotDefinition } from "../services/bot-player";
+import { withLegForm, type BotDefinition } from "../services/bot-player";
 import { checkoutRanges, type CheckoutRange } from "../services/random-checkout";
 import { hasManualDart, hasManualBoardDart, noteManualDart, noteManualBoardDart, reconcileCorrectedVisit } from "../services/game-integration";
 import type {
@@ -267,7 +267,7 @@ export async function gameRoutes(
           const bot = options.bots?.get(id);
           if (!bot) throw new Error("Der gewählte Bot wurde nicht gefunden.");
           const override = ranges[index];
-          return override ? { ...bot, averageMin: override.min, averageMax: override.max } : bot;
+          return override ? withLegForm({ ...bot, averageMin: override.min, averageMax: override.max }) : bot;
         });
         const players = ids.map((id, index) => {
           const bot = bots[index];

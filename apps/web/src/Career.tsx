@@ -1,8 +1,9 @@
 ﻿import { useState } from "react";
 import {
-  averageOptions, defaultMaxAverage, eventConfig, events, nextEvent, nextOpponent,
+  averageOptions, careerRoundName, defaultMaxAverage, eventConfig, events, nextEvent, nextOpponent,
   qualifies, rankOfPlayer, readPreviousCareer, standings, type Season,
 } from "./career-season";
+import { CareerBracket } from "./CareerBracket";
 import type { LocalPlayer } from "./PlayerStatsBanner";
 
 interface Props {
@@ -22,16 +23,20 @@ interface Props {
 
 const prizeMoney = new Intl.NumberFormat("de-CH", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
 const money = (value: number) => prizeMoney.format(value);
-const roundNames: Record<number, string> = { 4: "Viertelfinale", 2: "Halbfinale", 1: "Finale" };
 const resultLabels = { played: "Gespielt", skipped: "Ausgelassen", unqualified: "Nicht qualifiziert" };
 
 export function Career({ profiles, profileId, selectProfile, season, create, enter, skip, play, resume, busy, ready, error }: Props) {
   const [maxAverage, setMaxAverage] = useState(season?.maxAverage ?? defaultMaxAverage);
+  const [selectedResult, setSelectedResult] = useState<string>();
   const ranking = season ? standings(season) : [];
   const event = season && nextEvent(season);
   const eligible = season && event && qualifies(season, event);
   const opponent = season && nextOpponent(season);
   const tournament = season?.tournament;
+  const completed = season?.results.filter((result) => result.rounds);
+  const bracketResult = completed?.find((result) => result.event === selectedResult) ?? completed?.at(-1);
+  const bracket = tournament?.rounds ?? bracketResult?.rounds;
+  const bracketId = tournament?.id ?? bracketResult?.event;
   const previous = readPreviousCareer(profileId);
   const name = (id: string) => id === profileId ? profiles.find((profile) => profile.id === id)?.name
     : season?.roster.find((entry) => entry.id === id)?.name;
@@ -72,21 +77,11 @@ export function Career({ profiles, profileId, selectProfile, season, create, ent
           {tournament && opponent && (
             <section>
               <h3>{eventConfig(tournament.id).name}</h3>
-              <p>{roundNames[tournament.rounds.at(-1)?.length ?? 1]} gegen <strong>{opponent.name}</strong>
+              <p>{careerRoundName[tournament.rounds.at(-1)?.length ?? 1]} gegen <strong>{opponent.name}</strong>
                 {" · "}Average {opponent.averageMin}–{opponent.averageMax}</p>
               <button type="button" className="primary" disabled={busy || !ready} onClick={play}>
                 {resume ? "Partie öffnen" : "Partie spielen"}
               </button>
-              <div className="career-bracket">
-                {tournament.rounds.map((round, index) => (
-                  <div key={index}>
-                    <h4>{roundNames[round.length]}</h4>
-                    <ul>{round.map(({ first, second, winner }) => (
-                      <li key={first}>{name(first)} – {name(second)}{winner && <strong> · {name(winner)} gewinnt</strong>}</li>
-                    ))}</ul>
-                  </div>
-                ))}
-              </div>
             </section>
           )}
           {!tournament && event && (
@@ -96,6 +91,12 @@ export function Career({ profiles, profileId, selectProfile, season, create, ent
                 ? `Major · Top ${event.qualifyingRank} der Saisonrangliste`
                 : "Floor-Turnier · offene Teilnahme"}</p>
               <p>501 Double Out · {event.legs} {event.legs === 1 ? "Leg" : "Legs"} zum Sieg · {money(event.payout[3])} für den Sieger</p>
+              <dl className="career-payouts">
+                {event.field === 8 && <div><dt>Aus im Viertelfinale</dt><dd>{money(event.payout[0])}</dd></div>}
+                <div><dt>Aus im Halbfinale</dt><dd>{money(event.payout[1])}</dd></div>
+                <div><dt>Finalniederlage</dt><dd>{money(event.payout[2])}</dd></div>
+                <div><dt>Turniersieg</dt><dd>{money(event.payout[3])}</dd></div>
+              </dl>
               {eligible ? (
                 <div className="actions">
                   <button type="button" className="primary" disabled={busy} onClick={enter}>Teilnehmen</button>
@@ -109,27 +110,55 @@ export function Career({ profiles, profileId, selectProfile, season, create, ent
               )}
             </section>
           )}
+          {bracket && bracketId && (
+            <section>
+              <h3>Turnierbaum · {eventConfig(bracketId).name}</h3>
+              {!tournament && completed && completed.length > 1 && (
+                <label>Abgeschlossenes Turnier
+                  <select value={bracketId} onChange={(event) => setSelectedResult(event.currentTarget.value)}>
+                    {completed.map((result) => <option key={result.event} value={result.event}>{eventConfig(result.event).name}</option>)}
+                  </select>
+                </label>
+              )}
+              <CareerBracket rounds={bracket} name={name} />
+            </section>
+          )}
           <details open>
             <summary>Saisonkalender</summary>
-            <ol>{events.map((item, index) => {
-              const result = season.results[index];
-              return <li key={item.id}>
-                {item.name} · {item.qualifyingRank ? `Top ${item.qualifyingRank}` : "Offen"} · {money(item.payout[3])} für den Sieger
-                {result ? <strong> · {resultLabels[result.status]} · Sieger {name(result.champion)} · dein Preisgeld {money(result.prize)}</strong>
-                  : item.id === event?.id ? <strong> · Aktuell</strong> : null}
-              </li>;
-            })}</ol>
+            <div className="career-table-scroll">
+              <table className="career-ranking career-calendar" aria-label="Saisonkalender">
+                <thead><tr><th>Nr.</th><th>Turnier</th><th>Teilnahme</th><th>Siegerprämie</th>
+                  <th>Status</th><th>Sieger</th><th>Dein Preisgeld</th></tr></thead>
+                <tbody>{events.map((item, index) => {
+                  const result = season.results[index];
+                  const current = item.id === event?.id;
+                  return <tr className={current ? "career-calendar-current" : undefined} key={item.id}>
+                    <td>{index + 1}</td>
+                    <th scope="row">{item.name}</th>
+                    <td>{item.qualifyingRank ? `Major · Top ${item.qualifyingRank}` : "Floor · offen"}</td>
+                    <td>{money(item.payout[3])}</td>
+                    <td>{result ? resultLabels[result.status] : current ? tournament ? "Läuft" : "Als Nächstes" : "Geplant"}</td>
+                    <td>{result ? name(result.champion) : "–"}</td>
+                    <td>{result ? money(result.prize) : "–"}</td>
+                  </tr>;
+                })}</tbody>
+              </table>
+            </div>
           </details>
           <section>
             <h3>Saisonrangliste</h3>
             <p>Die Qualifikation richtet sich nach dem Preisgeld dieser Saison. Bei gleichem Preisgeld haben die Bots Vorrang.</p>
             <table className="career-ranking">
-              <thead><tr><th>Rang</th><th>Spieler</th><th>Preisgeld</th></tr></thead>
-              <tbody>{ranking.map((entry, index) => (
-                <tr key={entry.id} className={entry.id === profileId ? "career-player" : undefined}>
-                  <td>{index + 1}</td><td>{name(entry.id)}{entry.id === profileId && " (du)"}</td><td>{money(entry.prize)}</td>
-                </tr>
-              ))}</tbody>
+              <thead><tr><th>Rang</th><th>Spieler</th><th>Preisgeld</th><th>Bot-Average</th></tr></thead>
+              <tbody>{ranking.map((entry, index) => {
+                const bot = season.roster.find(({ id }) => id === entry.id);
+                return (
+                  <tr key={entry.id} className={entry.id === profileId ? "career-player" : undefined}>
+                    <td>{index + 1}</td><td>{name(entry.id)}{entry.id === profileId && " (du)"}</td><td>{money(entry.prize)}</td>
+                    <td>{bot ? `${bot.averageMin}–${bot.averageMax}` : "–"}</td>
+                  </tr>
+                );
+              })}</tbody>
             </table>
           </section>
           {season.history.length > 0 && (

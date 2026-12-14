@@ -1722,13 +1722,6 @@ footer {
   gap: 18px;
 }
 
-.career-events,
-.career-bracket {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
-  gap: 12px;
-}
-
 .career-event {
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1750,4 +1743,85 @@ footer {
 .career-player {
   color: var(--accent);
   font-weight: 700;
+}
+
+.career-table-scroll {
+  overflow-x: auto;
+}
+
+.career-calendar th,
+.career-calendar td {
+  white-space: nowrap;
+}
+
+.career-calendar-current {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.career-payouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+
+.career-payouts dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+}
+
+.career-bracket {
+  display: flex;
+  min-width: max-content;
+  align-items: stretch;
+  padding: 8px 0;
+}
+
+.career-bracket-round {
+  width: 13rem;
+}
+
+.career-bracket-round h4 {
+  height: 2rem;
+  margin: 0;
+}
+
+.career-bracket-matches {
+  display: flex;
+  height: 17rem;
+  flex-direction: column;
+}
+
+.career-bracket-slot {
+  display: flex;
+  flex: 1;
+  align-items: center;
+}
+
+.career-bracket-match {
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.career-bracket-match > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.career-bracket-outcome {
+  font-size: .8em;
+}
+
+.career-bracket-lines {
+  margin-top: 2rem;
+  width: 2rem;
+  height: 17rem;
+}
+
+.career-bracket-lines path {
+  fill: none;
+  stroke: var(--border);
+  vector-effect: non-scaling-stroke;
 }

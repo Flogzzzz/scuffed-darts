@@ -76,3 +76,18 @@ test("top four contest a two-round championship for the largest prize", () => {
   assert.equal(season.results.at(-1).prize, 16000);
   assert.equal(season.results.at(-1).champion, "human");
 });
+
+test("an early exit stores both sides of the completed draw and the correct floor payout", () => {
+  const season = enterEvent(start(), fixed);
+  const result = playRound(season, "floor-exit", false);
+  const { rounds, prize, champion } = result.results[0];
+  assert.deepEqual(rounds.map((round) => round.length), [4, 2, 1]);
+  assert.equal(prize, 0);
+  assert.ok(rounds[0].some(({ first, second, winner }) => [first, second].includes("human") && winner !== "human"));
+  const final = rounds[2][0];
+  assert.equal(final.winner, champion);
+  assert.equal(result.earnings[champion], 1000);
+  for (let index = 1; index < rounds.length; index++) {
+    assert.deepEqual(rounds[index].flatMap(({ first, second }) => [first, second]), rounds[index - 1].map(({ winner }) => winner));
+  }
+});
