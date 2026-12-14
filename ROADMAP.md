@@ -85,4 +85,4 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 
 ## Lokale Karriere
 
-- Drei 501-Turniere mit unterschiedlich starken Feldern und unterschiedlich wertvollen Ranglistenpunkten führen zum Finale der besten acht. Karrierepartien nutzen den bestehenden X01-Ablauf mit lokalem Profil, Bots, Ausbullen und Matchstatistik. Die übrigen Paarungen werden lokal simuliert. Rangliste, Turnierfortschritt und Ergebnisse werden pro Profil im Browser gespeichert.
+- Pro Karrieresaison folgen sechs offene Floor-Turniere und vier Majors. Die simulierten Preisgelder bestimmen die Saisonrangliste und Qualifikation. Abgeschlossene Saisons bleiben pro Profil im Browser gespeichert. Jede neue Saison erlaubt eine eigene Average-Obergrenze, die auch der X01-Bot beim Werfen und Ausbullen verwendet.

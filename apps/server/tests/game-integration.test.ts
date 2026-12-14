@@ -906,3 +906,20 @@ test("career aliases preserve bot control and protect the active game", async (t
   assert.deepEqual(match.json().botPlayerIds, [1]);
   await app.inject({ method: "POST", url: "/api/game/stop", payload: { matchId: match.json().matchId } });
 });
+
+test("career bot range overrides a stronger underlying bot in X01", async (t) => {
+  const app = Fastify();
+  t.after(() => app.close());
+  await app.register(gameRoutes, { bots });
+  const post = (payload: object) => app.inject({ method: "POST", url: "/api/game/start", payload });
+  const payload = { ...config(), botPlayerIds: ["level-6", null] };
+  assert.equal((await post({ ...payload, botAverageRanges: [{ min: 40, max: 30 }, null] })).statusCode, 400);
+  assert.equal((await post({ ...payload, botAverageRanges: [null, { min: 1, max: 1 }] })).statusCode, 400);
+  const match = await post({ ...payload, botAverageRanges: [{ min: 1, max: 1 }, null] });
+  assert.equal(match.statusCode, 200, match.body);
+  for (let dart = 0; dart < 3; dart++) playBotStep();
+  const visit = getGameState()?.currentVisit;
+  assert.equal(visit?.darts.length, 3);
+  assert.ok(visit.total <= 3);
+  await app.inject({ method: "POST", url: "/api/game/stop", payload: { matchId: match.json().matchId } });
+});

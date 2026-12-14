@@ -22,7 +22,7 @@ import { RandomCheckout, type RandomCheckoutResult, type RandomCheckoutState } f
 import { dartName, type DartHit as Dart } from "./dartboard";
 import { MatchSummary, scoringRates, type MatchStatistics } from "./MatchSummary";
 import { Career } from "./Career";
-import { createSeason, enterEvent, eventConfig, nextOpponent, readSeasons, recordResult, saveSeasons, type CareerEventId, type Season } from "./career-season";
+import { createSeason, enterEvent, eventConfig, nextOpponent, readSeasons, recordResult, saveSeasons, skipEvent, type Season } from "./career-season";
 import "./App.css";
 
 const mainProfileKey = "scuffed-darts.main-profile";
@@ -389,15 +389,15 @@ function App() {
     }
   }
 
-  function beginSeason() {
-    if (!careerProfile || season || !bots.length) return;
-    const created = createSeason(careerProfile.id, bots);
+  function beginSeason(maxAverage: number) {
+    if (!careerProfile || !bots.length) return;
+    const created = createSeason(careerProfile.id, bots, maxAverage, season);
     updateSeason(created);
   }
 
-  function chooseCareerEvent(id: CareerEventId) {
+  function chooseCareerEvent() {
     if (!season) return;
-    const entered = enterEvent(season, id);
+    const entered = enterEvent(season);
     updateSeason(entered);
   }
 
@@ -431,6 +431,7 @@ function App() {
           players: [careerProfile.name, opponent.name],
           localPlayerIds: [careerProfile.id, null], botPlayerIds: [null, opponent.botId],
           botDisplayNames: [null, opponent.name],
+          botAverageRanges: [null, { min: opponent.averageMin, max: opponent.averageMax }],
           legsToWinSet: eventConfig(tournament.id).legs, setsToWinMatch: 1, bullOff: true,
         }),
       });
@@ -897,9 +898,9 @@ function App() {
       )}
 
       {screen === "career" && (
-        <Career profiles={localPlayers} profileId={careerProfile?.id ?? ""} season={season}
+        <Career key={careerProfile?.id} profiles={localPlayers} profileId={careerProfile?.id ?? ""} season={season}
           selectProfile={(id) => { setCareerProfileId(id); setCareerError(""); }}
-          create={beginSeason} enter={chooseCareerEvent} play={() => void playCareerMatch()}
+          create={beginSeason} enter={chooseCareerEvent} skip={() => { if (season) updateSeason(skipEvent(season)); }} play={() => void playCareerMatch()}
           resume={resumeCareerMatch} busy={startingCareer} ready={apiConnected && bots.length > 0}
           error={careerError || careerStorageError || botLoadError || profileLoadError} />
       )}

@@ -5,29 +5,66 @@
   averageMax: number;
 }
 
-export const events = [
-  { id: "club", name: "Club Open", legs: 1, stakes: 1, description: "Kurze Matches gegen das Einsteigerfeld." },
-  { id: "regional", name: "Regional Cup", legs: 2, stakes: 2, description: "Längere Matches gegen ein stärkeres Feld." },
-  { id: "masters", name: "Masters Open", legs: 3, stakes: 3, description: "Das stärkste Feld spielt um die meisten Ranglistenpunkte." },
-  { id: "final", name: "Saisonfinale", legs: 3, stakes: 0, description: "Die besten acht spielen um den Saisontitel." },
-] as const;
-
-export type CareerEventId = typeof events[number]["id"];
-type Entrant = { id: string; name: string; botId: string; average: number };
-type Pairing = { first: string; second: string; winner?: string };
-type Tournament = { id: CareerEventId; rounds: Pairing[][]; matchId?: string };
-export interface Season {
-  profileId: string;
-  roster: Entrant[];
-  points: Record<string, number>;
-  played: CareerEventId[];
-  tournament?: Tournament;
-  results: { event: CareerEventId; champion: string; playerPoints: number }[];
+type Payout = readonly [number, number, number, number];
+interface CareerEvent {
+  id: string;
+  name: string;
+  legs: number;
+  field: number;
+  qualifyingRank?: number;
+  payout: Payout;
 }
 
-const firstNames = ["Lea", "Mara", "Robin", "Kim", "Sam", "Nico", "Liv", "Noah", "Jules", "Toni", "Ari", "Elin"];
-const lastNames = ["Keller", "Voss", "Blake", "Reed", "Meyer", "Graf", "Cole", "Rossi", "Shaw", "Nash", "Wells", "Brandt"];
-const storageKey = "scuffed-darts.career.v1";
+const floorPrize = [0, 250, 500, 1000] as const;
+const floor = (number: number, legs: number): CareerEvent => ({
+  id: `floor-${number}`, name: `Floor Open ${number}`, legs, field: 8, payout: floorPrize,
+});
+
+export const events: readonly CareerEvent[] = [
+  floor(1, 1), floor(2, 1), floor(3, 2),
+  { id: "spring", name: "Spring Masters", legs: 2, field: 8, qualifyingRank: 8, payout: [500, 1000, 2500, 5000] },
+  floor(4, 2), floor(5, 2),
+  { id: "matchplay", name: "Summer Matchplay", legs: 3, field: 8, qualifyingRank: 8, payout: [750, 1500, 3500, 7000] },
+  floor(6, 2),
+  { id: "grand-slam", name: "Grand Slam", legs: 3, field: 8, qualifyingRank: 8, payout: [1000, 2250, 5000, 10000] },
+  { id: "championship", name: "World Championship", legs: 4, field: 4, qualifyingRank: 4, payout: [0, 4000, 8000, 16000] },
+];
+
+type Entrant = { id: string; name: string; botId: string; averageMin: number; averageMax: number };
+type Pairing = { first: string; second: string; winner?: string };
+type Tournament = { id: string; rounds: Pairing[][]; matchId?: string };
+export interface CareerResult {
+  event: string;
+  champion: string;
+  prize: number;
+  status: "played" | "skipped" | "unqualified";
+}
+interface PastSeason {
+  number: number;
+  maxAverage: number;
+  rank: number;
+  prize: number;
+  results: CareerResult[];
+}
+export interface Season {
+  profileId: string;
+  number: number;
+  maxAverage: number;
+  roster: Entrant[];
+  earnings: Record<string, number>;
+  tournament?: Tournament;
+  results: CareerResult[];
+  history: PastSeason[];
+}
+
+const playerNames = [
+  "Ross Smith", "Ryan Searle", "Wessel Nijman", "Danny Noppert", "Martin Schindler",
+  "James Wade", "Josh Rock", "Stephen Bunting", "Nathan Aspinall", "Jonny Clayton",
+  "Gian van Veen", "Gerwyn Price", "Michael van Gerwen", "Luke Humphries", "Luke Littler",
+];
+const storageKey = "scuffed-darts.career.v2";
+export const defaultMaxAverage = 40;
+export const averageOptions = [25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90];
 
 export function readSeasons(): Record<string, Season> {
   try {
@@ -37,11 +74,24 @@ export function readSeasons(): Record<string, Season> {
   }
 }
 
+export function readPreviousCareer(profileId: string): { event: string; champion: string }[] {
+  try {
+    const previous = JSON.parse(localStorage.getItem("scuffed-darts.career.v1") ?? "null")?.[profileId];
+    if (!Array.isArray(previous?.results) || !Array.isArray(previous?.roster)) return [];
+    const names: Record<string, string> = { club: "Club Open", regional: "Regional Cup", masters: "Masters Open", final: "Saisonfinale" };
+    return previous.results.flatMap(({ event, champion }: { event: string; champion: string }) =>
+      names[event] ? [{ event: names[event], champion: champion === profileId ? "Du"
+        : previous.roster.find((entry: { id: string }) => entry.id === champion)?.name ?? "Unbekannt" }] : []);
+  } catch {
+    return [];
+  }
+}
+
 export function saveSeasons(seasons: Record<string, Season>) {
   localStorage.setItem(storageKey, JSON.stringify(seasons));
 }
 
-function shuffle<T>(items: T[], random: () => number) {
+function shuffle<T>(items: readonly T[], random: () => number) {
   const shuffled = [...items];
   for (let index = shuffled.length - 1; index > 0; index--) {
     const other = Math.floor(random() * (index + 1));
@@ -50,49 +100,67 @@ function shuffle<T>(items: T[], random: () => number) {
   return shuffled;
 }
 
-export function createSeason(profileId: string, bots: CareerBot[], random = Math.random): Season {
-  if (!bots.length) throw new Error("Für die Karriere braucht es mindestens einen verfügbaren Bot.");
-  const levels = [...bots].sort((a, b) => (a.averageMin + a.averageMax) - (b.averageMin + b.averageMax));
-  const surnames = shuffle(lastNames, random);
-  const roster = firstNames.map((name, index) => {
-    const bot = levels[Math.floor(index * levels.length / firstNames.length)];
-    return { id: `opponent-${index}`, name: `${name} ${surnames[index]}`, botId: bot.id, average: (bot.averageMin + bot.averageMax) / 2 };
+export function createSeason(profileId: string, bots: CareerBot[], maxAverage: number, previous?: Season): Season {
+  if (!bots.length || !averageOptions.includes(maxAverage)) throw new Error("Wähle eine gültige Gegnerstärke.");
+  if (previous && (previous.profileId !== profileId || nextEvent(previous) || previous.tournament)) return previous;
+  const roster = playerNames.map((name, index) => {
+    const averageMax = Math.round(maxAverage * (0.65 + 0.35 * index / (playerNames.length - 1)));
+    const averageMin = Math.max(1, averageMax - 6);
+    const bot = bots.find(({ averageMax: maximum }) => maximum >= averageMax) ?? bots.at(-1)!;
+    return { id: `pdc-${index}`, name, botId: bot.id, averageMin, averageMax };
   });
-  return { profileId, roster, points: {}, played: [], results: [] };
+  const history = previous ? [...previous.history, {
+    number: previous.number, maxAverage: previous.maxAverage, rank: rankOfPlayer(previous),
+    prize: previous.earnings[profileId] ?? 0, results: previous.results,
+  }] : [];
+  return { profileId, number: history.length + 1, maxAverage, roster, earnings: {}, results: [], history };
 }
 
 export function standings(season: Season) {
   return [season.profileId, ...season.roster.map(({ id }) => id)]
-    .map((id) => ({ id, points: season.points[id] ?? 0 }))
-    .sort((a, b) => b.points - a.points || Number(a.id === season.profileId) - Number(b.id === season.profileId) || a.id.localeCompare(b.id));
+    .map((id) => ({ id, prize: season.earnings[id] ?? 0 }))
+    .sort((a, b) => b.prize - a.prize || Number(a.id === season.profileId) - Number(b.id === season.profileId) || a.id.localeCompare(b.id));
+}
+
+export function rankOfPlayer(season: Season) {
+  return standings(season).findIndex(({ id }) => id === season.profileId) + 1;
 }
 
 function pair(ids: string[]): Pairing[] {
-  return ids.filter((_, index) => index % 2 === 0).map((first, index) => ({ first, second: ids[index * 2 + 1] }));
+  return Array.from({ length: ids.length / 2 }, (_, index) => ({ first: ids[index * 2], second: ids[index * 2 + 1] }));
 }
 
-export function eventConfig(id: CareerEventId) {
+export function eventConfig(id: string) {
   return events.find((event) => event.id === id)!;
 }
 
-export function canEnter(season: Season, id: CareerEventId) {
-  if (season.tournament || season.played.includes(id)) return false;
-  return id !== "final" || (season.played.length === 3 && standings(season).slice(0, 8).some((entry) => entry.id === season.profileId));
+export function nextEvent(season: Season) {
+  return events[season.results.length];
 }
 
-export function enterEvent(season: Season, id: CareerEventId, random = Math.random): Season {
-  if (!canEnter(season, id)) return season;
-  const rosterStart = { club: 0, regional: 2, masters: 5 };
-  const entries = id === "final"
-    ? standings(season).slice(0, 8).map((entry) => entry.id)
-    : [season.profileId, ...season.roster.slice(rosterStart[id], rosterStart[id] + 7).map((entry) => entry.id)];
-  return { ...season, tournament: { id, rounds: [pair(shuffle(entries, random))] } };
+export function qualifies(season: Season, event: CareerEvent) {
+  return event.qualifyingRank === undefined || rankOfPlayer(season) <= event.qualifyingRank;
+}
+
+function draw(season: Season, event: CareerEvent, includePlayer: boolean, random: () => number) {
+  if (event.qualifyingRank !== undefined) {
+    return standings(season).filter(({ id }) => includePlayer || id !== season.profileId).slice(0, event.field).map(({ id }) => id);
+  }
+  const roster = shuffle(season.roster.map(({ id }) => id), random);
+  return includePlayer ? [season.profileId, ...roster.slice(0, event.field - 1)] : roster.slice(0, event.field);
+}
+
+export function enterEvent(season: Season, random = Math.random): Season {
+  const event = nextEvent(season);
+  if (!event || season.tournament || !qualifies(season, event)) return season;
+  return { ...season, tournament: { id: event.id, rounds: [pair(shuffle(draw(season, event, true, random), random))] } };
 }
 
 export function nextOpponent(season: Season) {
-  const round = season.tournament?.rounds.at(-1);
-  const match = round?.find(({ first, second, winner }) => !winner && (first === season.profileId || second === season.profileId));
-  return season.roster.find(({ id }) => id === (match?.first === season.profileId ? match.second : match?.first));
+  const match = season.tournament?.rounds.at(-1)?.find(({ first, second, winner }) =>
+    !winner && (first === season.profileId || second === season.profileId));
+  if (!match) return undefined;
+  return season.roster.find(({ id }) => id === (match.first === season.profileId ? match.second : match.first));
 }
 
 function matchRandom(matchId: string) {
@@ -104,34 +172,47 @@ function matchRandom(matchId: string) {
   };
 }
 
+function resolve(season: Season, tournament: Tournament, status: CareerResult["status"], won: boolean, random: () => number): Season {
+  const rounds = tournament.rounds.slice(0, -1);
+  let round = tournament.rounds.at(-1)!;
+  const { payout } = eventConfig(tournament.id);
+  const earnings = { ...season.earnings };
+  const strength = (id: string) => season.roster.find((entry) => entry.id === id)?.averageMax ?? 1;
+  const award = (id: string, prize: number) => { earnings[id] = (earnings[id] ?? 0) + prize; };
+  const previousPrize = season.earnings[season.profileId] ?? 0;
+  while (true) {
+    const completed = round.map(({ first, second }) => {
+      const isPlayer = first === season.profileId || second === season.profileId;
+      const firstWins = isPlayer ? (first === season.profileId) === won : random() < strength(first) / (strength(first) + strength(second));
+      award(firstWins ? second : first, payout[3 - Math.log2(round.length * 2)]);
+      return { first, second, winner: firstWins ? first : second };
+    });
+    rounds.push(completed);
+    const winners = completed.map((match) => match.winner);
+    if (winners.length === 1) {
+      award(winners[0], payout[3]);
+      return { ...season, earnings, tournament: undefined, results: [...season.results, {
+        event: tournament.id, champion: winners[0], prize: (earnings[season.profileId] ?? 0) - previousPrize, status,
+      }] };
+    }
+    const next = pair(winners);
+    if (winners.includes(season.profileId)) {
+      return { ...season, earnings, tournament: { id: tournament.id, rounds: [...rounds, next] } };
+    }
+    round = next;
+  }
+}
+
 export function recordResult(season: Season, matchId: string, won: boolean, random = matchRandom(matchId)): Season {
   const active = season.tournament;
   if (!active || active.matchId !== matchId || !nextOpponent(season)) return season;
-  const rounds = active.rounds.slice(0, -1);
-  let round = active.rounds.at(-1)!;
-  const { stakes } = eventConfig(active.id);
-  const points = { ...season.points };
-  const strength = (id: string) => season.roster.find((entry) => entry.id === id)?.average ?? 0;
-  const award = (id: string, value: number) => { points[id] = (points[id] ?? 0) + value * stakes; };
-  while (true) {
-    round = round.map((match) => {
-      const { first, second } = match;
-      const isPlayer = first === season.profileId || second === season.profileId;
-      const firstWins = isPlayer ? (first === season.profileId) === won
-        : random() < strength(first) / (strength(first) + strength(second) || 1);
-      const winner = firstWins ? first : second;
-      award(firstWins ? second : first, 2 ** rounds.length);
-      return { ...match, winner };
-    });
-    rounds.push(round);
-    const winners = round.map((match) => match.winner!);
-    if (winners.length === 1) {
-      award(winners[0], 8);
-      return { ...season, points, tournament: undefined, played: [...season.played, active.id],
-        results: [...season.results, { event: active.id, champion: winners[0], playerPoints: (points[season.profileId] ?? 0) - (season.points[season.profileId] ?? 0) }] };
-    }
-    const next = pair(winners);
-    if (winners.includes(season.profileId)) return { ...season, points, tournament: { id: active.id, rounds: [...rounds, next] } };
-    round = next;
-  }
+  return resolve(season, active, "played", won, random);
+}
+
+export function skipEvent(season: Season, random = Math.random): Season {
+  const event = nextEvent(season);
+  if (!event || season.tournament) return season;
+  const status = qualifies(season, event) ? "skipped" : "unqualified";
+  const entries = shuffle(draw(season, event, false, random), random);
+  return resolve(season, { id: event.id, rounds: [pair(entries)] }, status, false, random);
 }

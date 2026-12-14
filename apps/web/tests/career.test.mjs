@@ -1,13 +1,15 @@
 ﻿import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canEnter, createSeason, enterEvent, nextOpponent, recordResult, standings } from "../src/career-season.ts";
+import {
+  createSeason, enterEvent, events, nextEvent, nextOpponent, qualifies, recordResult, skipEvent, standings,
+} from "../src/career-season.ts";
 
-const bots = [{ id: "easy", name: "Easy", averageMin: 20, averageMax: 30 }, {
-  id: "hard", name: "Hard", averageMin: 60, averageMax: 70,
-}];
+const bots = [{ id: "bot", name: "Bot", averageMin: 80, averageMax: 90 }];
 const fixed = () => 0.35;
+const start = () => createSeason("human", bots, 35);
 
 function playRound(season, matchId, won) {
+  assert.ok(nextOpponent(season));
   const running = { ...season, tournament: { ...season.tournament, matchId } };
   assert.equal(recordResult(running, "different", won), running);
   const result = recordResult(running, matchId, won, fixed);
@@ -15,42 +17,62 @@ function playRound(season, matchId, won) {
   return result;
 }
 
-test("three tournament wins unlock a top-eight final and retain qualification points", () => {
-  let season = createSeason("human", bots, fixed);
-  assert.equal(season.roster.length, 12);
-  assert.equal(canEnter(season, "final"), false);
-  for (const event of ["masters", "club", "regional"]) {
-    season = enterEvent(season, event, fixed);
-    for (let round = 0; round < 3; round++) {
-      assert.ok(nextOpponent(season));
-      season = playRound(season, `${event}-${round}`, true);
-    }
-    assert.equal(season.tournament, undefined);
-    assert.equal(canEnter(season, event), false);
+test("season difficulty caps every named opponent even if the configured bot is stronger", () => {
+  const season = start();
+  assert.ok(season.roster.some(({ name }) => name === "Luke Littler"));
+  assert.equal(Math.max(...season.roster.map(({ averageMax }) => averageMax)), 35);
+  assert.ok(season.roster.every(({ averageMin, averageMax }) => averageMin > 0 && averageMin <= averageMax));
+});
+
+test("floor prizes qualify the player for a higher paying major", () => {
+  let season = start();
+  assert.equal(qualifies(season, events[3]), false);
+  assert.equal(events.length, 10);
+  for (let index = 0; index < 3; index++) {
+    season = enterEvent(season, fixed);
+    assert.equal(skipEvent(season, fixed), season);
+    for (let round = 0; round < 3; round++) season = playRound(season, `floor-${index}-${round}`, true);
   }
-  assert.deepEqual(standings(season)[0], { id: "human", points: 48 });
-  assert.equal(canEnter(season, "final"), true);
-  season = enterEvent(season, "final", fixed);
-  assert.equal(season.tournament.rounds[0].length, 4);
-  for (let round = 0; round < 3; round++) season = playRound(season, `final-${round}`, true);
-  assert.equal(season.results.at(-1).champion, "human");
-  assert.equal(standings(season)[0].points, 48);
-});
-
-test("an elimination simulates the rest of the bracket and awards placement points once", () => {
-  let season = enterEvent(createSeason("human", bots, fixed), "regional", fixed);
-  season = playRound(season, "quarterfinal", true);
-  assert.equal(season.tournament.rounds.length, 2);
-  season = playRound(season, "semifinal", false);
+  assert.deepEqual(standings(season)[0], { id: "human", prize: 3000 });
+  assert.equal(nextEvent(season).id, "spring");
+  assert.equal(qualifies(season, nextEvent(season)), true);
+  season = enterEvent(season, fixed);
+  season = playRound(season, "major-quarter", false);
+  assert.equal(season.results.at(-1).status, "played");
+  assert.equal(season.results.at(-1).prize, 500);
+  assert.equal(season.earnings.human, 3500);
   assert.equal(season.tournament, undefined);
-  assert.equal(season.results[0].playerPoints, 4);
-  assert.notEqual(season.results[0].champion, "human");
-  assert.equal(Object.keys(season.points).length, 8);
 });
 
-test("an out-of-range ranking does not unlock the final", () => {
-  const season = createSeason("human", bots, fixed);
-  season.played = ["club", "regional", "masters"];
-  season.points = Object.fromEntries(season.roster.map(({ id }) => [id, 1]));
-  assert.equal(enterEvent(season, "final", fixed), season);
+test("missing qualification simulates the major and the next year archives the previous one", () => {
+  let season = start();
+  assert.equal(createSeason("human", bots, 50, season), season);
+  for (let index = 0; index < events.length; index++) {
+    if (nextEvent(season).qualifyingRank) {
+      assert.equal(qualifies(season, nextEvent(season)), false);
+      assert.equal(enterEvent(season, fixed), season);
+    }
+    season = skipEvent(season, fixed);
+  }
+  assert.equal(season.results.filter(({ status }) => status === "unqualified").length, 4);
+  assert.equal(season.results.at(-1).event, "championship");
+  assert.ok(season.results.at(-1).champion.startsWith("pdc-"));
+  assert.equal(nextEvent(season), undefined);
+  const second = createSeason("human", bots, 50, season);
+  assert.equal(second.number, 2);
+  assert.equal(second.maxAverage, 50);
+  assert.equal(second.history[0].results.length, 10);
+  assert.equal(second.history[0].maxAverage, 35);
+  assert.deepEqual(second.earnings, {});
+  assert.equal(nextEvent(second).id, "floor-1");
+});
+
+test("top four contest a two-round championship for the largest prize", () => {
+  let season = { ...start(), results: Array(9).fill(null), earnings: { human: 5000 } };
+  season = enterEvent(season, fixed);
+  assert.equal(season.tournament.rounds[0].length, 2);
+  season = playRound(season, "semi", true);
+  season = playRound(season, "final", true);
+  assert.equal(season.results.at(-1).prize, 16000);
+  assert.equal(season.results.at(-1).champion, "human");
 });
