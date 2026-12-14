@@ -47,14 +47,23 @@ interface PastSeason {
   maxAverage: number;
   rank: number;
   prize: number;
+  statistics?: CareerStatistics;
   results: CareerResult[];
 }
+export interface CareerScoring {
+  dartsThrown: number;
+  pointsScored: number;
+}
+
+type CareerStatistics = Record<string, { played?: CareerScoring; simulated?: CareerScoring }>;
+
 export interface Season {
   profileId: string;
   number: number;
   maxAverage: number;
   roster: Entrant[];
   earnings: Record<string, number>;
+  statistics?: CareerStatistics;
   tournament?: Tournament;
   results: CareerResult[];
   history: PastSeason[];
@@ -114,7 +123,7 @@ export function createSeason(profileId: string, bots: CareerBot[], maxAverage: n
   });
   const history = previous ? [...previous.history, {
     number: previous.number, maxAverage: previous.maxAverage, rank: rankOfPlayer(previous),
-    prize: previous.earnings[profileId] ?? 0, results: previous.results,
+    prize: previous.earnings[profileId] ?? 0, statistics: previous.statistics, results: previous.results,
   }] : [];
   return { profileId, number: history.length + 1, maxAverage, roster, earnings: {}, results: [], history };
 }
@@ -175,11 +184,25 @@ function matchRandom(matchId: string) {
   };
 }
 
-function resolve(season: Season, tournament: Tournament, status: CareerResult["status"], won: boolean, random: () => number): Season {
+export function careerAverage(stats?: CareerScoring) {
+  return stats?.dartsThrown ? stats.pointsScored * 3 / stats.dartsThrown : undefined;
+}
+
+function resolve(season: Season, tournament: Tournament, status: CareerResult["status"], won: boolean,
+  random: () => number, played?: readonly CareerScoring[]): Season {
   const rounds = tournament.rounds.slice(0, -1);
   let round = tournament.rounds.at(-1)!;
   const { payout, legs } = eventConfig(tournament.id);
   const earnings = { ...season.earnings };
+  const statistics = { ...season.statistics };
+  const addScoring = (id: string, kind: "played" | "simulated", scoring: CareerScoring) => {
+    const current = statistics[id]?.[kind];
+    statistics[id] = { ...statistics[id], [kind]: {
+      dartsThrown: (current?.dartsThrown ?? 0) + scoring.dartsThrown,
+      pointsScored: (current?.pointsScored ?? 0) + scoring.pointsScored,
+    } };
+  };
+  const legAverage = (target: number) => Math.max(5, target * (0.8 + random() * 0.4));
   const simulate = (first: string, second: string) => {
     const [left, right] = [first, second].map((id) => season.roster.find((entry) => entry.id === id)!);
     const form = (player: Entrant) => player.averageMin + random() * (player.averageMax - player.averageMin);
@@ -188,7 +211,13 @@ function resolve(season: Season, tournament: Tournament, status: CareerResult["s
     while (firstLegs < legs && secondLegs < legs) {
       const a = form(left);
       const b = form(right);
-      if (random() < a / (a + b)) firstLegs++;
+      const leftWins = random() < a / (a + b);
+      const checkoutDarts = Math.max(9, Math.ceil(1503 / legAverage(leftWins ? a : b)));
+      const otherDarts = Math.floor((checkoutDarts - 1) / 3) * 3;
+      const otherPoints = Math.min(499, Math.round(otherDarts * legAverage(leftWins ? b : a) / 3));
+      addScoring(leftWins ? first : second, "simulated", { dartsThrown: checkoutDarts, pointsScored: 501 });
+      addScoring(leftWins ? second : first, "simulated", { dartsThrown: otherDarts, pointsScored: otherPoints });
+      if (leftWins) firstLegs++;
       else secondLegs++;
     }
     return firstLegs === legs;
@@ -198,6 +227,10 @@ function resolve(season: Season, tournament: Tournament, status: CareerResult["s
   while (true) {
     const completed = round.map(({ first, second }) => {
       const isPlayer = first === season.profileId || second === season.profileId;
+      if (isPlayer && played?.length === 2) {
+        addScoring(season.profileId, "played", played[0]);
+        addScoring(first === season.profileId ? second : first, "played", played[1]);
+      }
       const firstWins = isPlayer ? (first === season.profileId) === won : simulate(first, second);
       award(firstWins ? second : first, payout[3 - Math.log2(round.length * 2)]);
       return { first, second, winner: firstWins ? first : second };
@@ -206,22 +239,22 @@ function resolve(season: Season, tournament: Tournament, status: CareerResult["s
     const winners = completed.map((match) => match.winner);
     if (winners.length === 1) {
       award(winners[0], payout[3]);
-      return { ...season, earnings, tournament: undefined, results: [...season.results, {
+      return { ...season, earnings, statistics, tournament: undefined, results: [...season.results, {
         event: tournament.id, champion: winners[0], rounds, prize: (earnings[season.profileId] ?? 0) - previousPrize, status,
       }] };
     }
     const next = pair(winners);
     if (winners.includes(season.profileId)) {
-      return { ...season, earnings, tournament: { id: tournament.id, rounds: [...rounds, next] } };
+      return { ...season, earnings, statistics, tournament: { id: tournament.id, rounds: [...rounds, next] } };
     }
     round = next;
   }
 }
 
-export function recordResult(season: Season, matchId: string, won: boolean, random = matchRandom(matchId)): Season {
+export function recordResult(season: Season, matchId: string, won: boolean, random = matchRandom(matchId), played?: readonly CareerScoring[]): Season {
   const active = season.tournament;
   if (!active || active.matchId !== matchId || !nextOpponent(season)) return season;
-  return resolve(season, active, "played", won, random);
+  return resolve(season, active, "played", won, random, played);
 }
 
 export function skipEvent(season: Season, random = Math.random): Season {

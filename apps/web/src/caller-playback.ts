@@ -33,23 +33,57 @@ function createDartImpact(audio: AudioContext) {
   return buffer;
 }
 
-export async function playDartFeedback(count: number) {
+async function feedbackContext() {
   if (context && context.state !== "running") {
     const receivedAt = performance.now();
     await context.resume().catch(() => undefined);
     // Don't play buffered impacts long after a browser unlocks audio.
     if (performance.now() - receivedAt > 250) return;
   }
-  if (context?.state !== "running") return;
+  return context?.state === "running" ? context : undefined;
+}
+
+function playNotes(audio: AudioContext, start: number, notes: readonly number[], spacing: number, type: OscillatorType) {
+  notes.forEach((frequency, index) => {
+    const at = start + index * spacing;
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    oscillator.type = type;
+    oscillator.frequency.value = frequency;
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(0.075, at + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.08);
+    oscillator.connect(gain).connect(audio.destination);
+    oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+    oscillator.start(at);
+    oscillator.stop(at + 0.085);
+  });
+}
+
+export async function playDartFeedback(hits: readonly boolean[]) {
+  const context = await feedbackContext();
+  if (!context) return;
   dartImpact ??= createDartImpact(context);
-  for (let index = 0; index < Math.min(count, 3); index++) {
+  let at = context.currentTime;
+  for (const tripleTwenty of hits) {
+    if (tripleTwenty) {
+      playNotes(context, at, [784, 988, 1175], 0.065, "square");
+      at += 0.22;
+      continue;
+    }
     const impact = context.createBufferSource();
     impact.buffer = dartImpact;
     impact.connect(context.destination);
     impact.onended = () => impact.disconnect();
-    impact.start(context.currentTime + index * 0.085);
+    impact.start(at);
+    at += 0.085;
   }
 }
+export async function playTurnFeedback(afterDart: boolean) {
+  const audio = await feedbackContext();
+  if (audio) playNotes(audio, audio.currentTime + (afterDart ? 0.22 : 0), [523, 784], 0.09, "triangle");
+}
+
 let source: AudioBufferSourceNode | undefined;
 let queue = Promise.resolve();
 let playbackId = 0;

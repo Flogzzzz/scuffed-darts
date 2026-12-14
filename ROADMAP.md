@@ -88,3 +88,5 @@ Die konkrete Priorisierung weiterer Features erfolgt gemeinsam.
 - Pro Karrieresaison folgen sechs offene Floor-Turniere und vier Majors. Die simulierten Preisgelder bestimmen die Saisonrangliste und Qualifikation. Abgeschlossene Saisons bleiben pro Profil im Browser gespeichert. Jede neue Saison erlaubt eine eigene Average-Obergrenze, die auch der X01-Bot beim Werfen und Ausbullen verwendet.
 
 - Der Karriere-Kalender zeigt Termine, Status und Preisgeld als Tabelle. Turnierbäume speichern Sieger und Ausgeschiedene je Runde. Karriere-Bots ziehen innerhalb ihres individuellen Average-Bereichs eine neue Form pro Leg, die bis zum Leg-Ende gilt.
+
+- T20 spielt eine Automaten-Tonfolge. Der Zugwechselton signalisiert den nächsten menschlichen Zug, sobald das Board bereit ist. Die Preisgeldrangliste zeigt separat gewichtete 3-Dart-Averages aus realen Karrierepartien und aus simulierten Bot-Partien.

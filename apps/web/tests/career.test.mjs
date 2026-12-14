@@ -1,7 +1,7 @@
 ﻿import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  createSeason, enterEvent, events, nextEvent, nextOpponent, qualifies, recordResult, skipEvent, standings,
+  careerAverage, createSeason, enterEvent, events, nextEvent, nextOpponent, qualifies, recordResult, skipEvent, standings,
 } from "../src/career-season.ts";
 
 const bots = [{ id: "bot", name: "Bot", averageMin: 80, averageMax: 90 }];
@@ -90,4 +90,19 @@ test("an early exit stores both sides of the completed draw and the correct floo
   for (let index = 1; index < rounds.length; index++) {
     assert.deepEqual(rounds[index].flatMap(({ first, second }) => [first, second]), rounds[index - 1].map(({ winner }) => winner));
   }
+});
+
+test("career averages use thrown darts and keep played and simulated results separate", () => {
+  const season = enterEvent(start(), fixed);
+  const opponent = nextOpponent(season);
+  assert.ok(opponent);
+  const running = { ...season, tournament: { ...season.tournament, matchId: "scored" } };
+  const finished = recordResult(running, "scored", false, fixed, [
+    { dartsThrown: 50, pointsScored: 473 }, { dartsThrown: 45, pointsScored: 501 },
+  ]);
+  assert.equal(careerAverage(finished.statistics.human.played), 473 * 3 / 50);
+  assert.equal(careerAverage(finished.statistics[opponent.id].played), 501 * 3 / 45);
+  assert.equal(finished.statistics.human.simulated, undefined);
+  assert.ok(Object.values(finished.statistics).some(({ simulated }) => careerAverage(simulated) > 0));
+  assert.equal(recordResult(finished, "scored", false), finished);
 });

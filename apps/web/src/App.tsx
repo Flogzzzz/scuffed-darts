@@ -179,8 +179,23 @@ function App() {
     : cricket ? cricket.dartsThrown
       : around ? around.dartsThrown
         : game ? game.history.reduce((total, visit) => total + visit.darts.length, 0) + (game.finished ? 0 : game.currentVisit.darts.length) : 0;
-  const flash = usePlayFeedback(feedbackId, dartCount, scoringIndex,
-    !bullOff && !lastScoringVisit?.bust ? lastScoringVisit?.total : undefined);
+  const recentDarts = bullOff ? (bullOff.dart ? [bullOff.dart] : [])
+    : cricket?.darts ?? around?.darts ?? (game
+      ? [...game.history.slice(-3).flatMap((visit) => visit.darts), ...(game.finished ? [] : game.currentVisit.darts)]
+      : []);
+  const feedbackMatchId = game?.matchId ?? cricket?.matchId;
+  const turn = bullOff ? `bull:${bullOff.visitIndex}:${bullOff.playerIndex}`
+    : game && !game.finished && !checkoutPractice && game.players.length > 1
+      ? `x01:${game.history.length}:${game.activePlayerIndex}`
+      : cricket && !cricket.finished ? `cricket:${cricket.visitIndex}:${cricket.activePlayerIndex}` : undefined;
+  const nextIsBot = game?.botPlayerIds?.includes(bullOff?.playerIndex ?? game.activePlayerIndex);
+  const waitingForTakeout = bullOff ? Boolean(bullOff.dart) : game?.currentVisit.completed ?? cricket?.completed;
+  const flash = usePlayFeedback({
+    id: feedbackId, darts: dartCount, recent: recentDarts, visitIndex: scoringIndex,
+    score: !bullOff && !lastScoringVisit?.bust ? lastScoringVisit?.total : undefined,
+    matchId: feedbackMatchId, turn,
+    turnReady: !nextIsBot && !waitingForTakeout && (!board?.connected || (!board.control && board.status === "throw")),
+  });
   const celebration = flash && <ScoreCelebration key={flash.key} score={flash.score} />;
   const setupOpen = screen === "x01" && (!game || checkoutPractice || showSetup);
   const profilesOpen = screen === "players" || screen === "statistics";
@@ -298,7 +313,8 @@ function App() {
           setGame(nextGame);
           if (nextGame?.finished && nextGame.matchId && nextGame.winnerId != null) {
             const entry = Object.values(seasonsRef.current).find(({ tournament }) => tournament?.matchId === nextGame.matchId);
-            if (entry) updateSeason(recordResult(entry, nextGame.matchId, nextGame.winnerId === nextGame.players[0]?.id));
+            if (entry) updateSeason(recordResult(entry, nextGame.matchId, nextGame.winnerId === nextGame.players[0]?.id, undefined,
+              nextGame.players.map(({ statistics }) => statistics)));
           }
           setApiConnected(true);
         }

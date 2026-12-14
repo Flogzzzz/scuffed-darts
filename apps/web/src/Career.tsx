@@ -1,6 +1,6 @@
 ﻿import { useState } from "react";
 import {
-  averageOptions, careerRoundName, defaultMaxAverage, eventConfig, events, nextEvent, nextOpponent,
+  averageOptions, careerAverage, careerRoundName, defaultMaxAverage, eventConfig, events, nextEvent, nextOpponent,
   qualifies, rankOfPlayer, readPreviousCareer, standings, type Season,
 } from "./career-season";
 import { CareerBracket } from "./CareerBracket";
@@ -72,13 +72,12 @@ export function Career({ profiles, profileId, selectProfile, season, create, ent
           <section>
             <h3>Saison {season.number}{!event && " abgeschlossen"}</h3>
             <p>Rang <strong>{rankOfPlayer(season)}</strong> · {money(prize)} diese Saison · {money(lifetimePrize)} Karrierepreisgeld</p>
-            <p>{season.results.length}/{events.length} Turniere · Gegner-Average bis {season.maxAverage}</p>
+            <p>{season.results.length}/{events.length} Turniere</p>
           </section>
           {tournament && opponent && (
             <section>
               <h3>{eventConfig(tournament.id).name}</h3>
-              <p>{careerRoundName[tournament.rounds.at(-1)?.length ?? 1]} gegen <strong>{opponent.name}</strong>
-                {" · "}Average {opponent.averageMin}–{opponent.averageMax}</p>
+              <p>{careerRoundName[tournament.rounds.at(-1)?.length ?? 1]} gegen <strong>{opponent.name}</strong></p>
               <button type="button" className="primary" disabled={busy || !ready} onClick={play}>
                 {resume ? "Partie öffnen" : "Partie spielen"}
               </button>
@@ -147,15 +146,18 @@ export function Career({ profiles, profileId, selectProfile, season, create, ent
           </details>
           <section>
             <h3>Saisonrangliste</h3>
-            <p>Die Qualifikation richtet sich nach dem Preisgeld dieser Saison. Bei gleichem Preisgeld haben die Bots Vorrang.</p>
+            <p>AVG am Board stammt aus deinen Karrierepartien. AVG simuliert stammt aus Begegnungen zwischen Bots.
+              Beide Werte werden nach geworfenen Darts gewichtet.</p>
             <table className="career-ranking">
-              <thead><tr><th>Rang</th><th>Spieler</th><th>Preisgeld</th><th>Bot-Average</th></tr></thead>
+              <thead><tr><th>Rang</th><th>Spieler</th><th>Preisgeld</th><th>AVG am Board</th><th>AVG simuliert</th></tr></thead>
               <tbody>{ranking.map((entry, index) => {
-                const bot = season.roster.find(({ id }) => id === entry.id);
+                const stats = season.statistics?.[entry.id];
+                const played = careerAverage(stats?.played);
+                const simulated = careerAverage(stats?.simulated);
                 return (
                   <tr key={entry.id} className={entry.id === profileId ? "career-player" : undefined}>
                     <td>{index + 1}</td><td>{name(entry.id)}{entry.id === profileId && " (du)"}</td><td>{money(entry.prize)}</td>
-                    <td>{bot ? `${bot.averageMin}–${bot.averageMax}` : "–"}</td>
+                    <td>{played?.toFixed(1) ?? "–"}</td><td>{simulated?.toFixed(1) ?? "–"}</td>
                   </tr>
                 );
               })}</tbody>
@@ -166,7 +168,7 @@ export function Career({ profiles, profileId, selectProfile, season, create, ent
               <summary>Vergangene Saisons</summary>
               {season.history.map((year) => (
                 <details key={year.number}>
-                  <summary>Saison {year.number} · Rang {year.rank} · {money(year.prize)} · Gegner-Average bis {year.maxAverage}</summary>
+                  <summary>Saison {year.number} · Rang {year.rank} · {money(year.prize)}</summary>
                   <ul>{year.results.map((result) => <li key={result.event}>
                     {eventConfig(result.event).name} · {resultLabels[result.status]} · Sieger {name(result.champion)} · {money(result.prize)}
                   </li>)}</ul>
